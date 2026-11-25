@@ -708,6 +708,17 @@ static void preset_commit_locked(size_t len, uint32_t seq, const char *id, const
     s_preset_info.crc32 = crc32_calc(s_preset_bin, len);
     s_preset_info.loaded_s = (uint32_t)(esp_timer_get_time() / 1000000LL);
 }
+
+/* Forgets the scratchpad content (preset or macro), e.g. for a run without caminho. */
+static void preset_clear(void)
+{
+    xSemaphoreTake(s_data_lock, portMAX_DELAY);
+    s_preset_len = 0;
+    s_preset_valid = false;
+    s_preset_is_macro = false;
+    memset(&s_preset_info, 0, sizeof(s_preset_info));
+    xSemaphoreGive(s_data_lock);
+}
 typedef enum
 {
     PRESET_LOAD_OK = 0,
@@ -1038,11 +1049,9 @@ static esp_err_t iniciar_process(httpd_req_t *req, job_t *job, iniciar_tmp_t *tm
     cJSON_Delete(root);
     hist_set_request(s_req_seq, st, tmp->produto, job->cliente, job->estado);
 
-    if (job->caminho[0] == '\0')
-    {
-        return send_bad_request(req, st, "missing caminho");
-    }
-    if (strncasecmp(job->caminho, "http://", 7) != 0 && strncasecmp(job->caminho, "https://", 8) != 0)
+    /* A missing or blank caminho is valid: the test runs without any preset or macro. */
+    bool has_caminho = job->caminho[0] != '\0';
+    if (has_caminho && strncasecmp(job->caminho, "http://", 7) != 0 && strncasecmp(job->caminho, "https://", 8) != 0)
     {
         return send_bad_request(req, st, "caminho must start with http:// or https://");
     }
@@ -1051,7 +1060,7 @@ static esp_err_t iniciar_process(httpd_req_t *req, job_t *job, iniciar_tmp_t *tm
         return send_bad_request(req, st, "cliente/estado contain invalid characters");
     }
     size_t clen = strlen(job->caminho);
-    if (job->caminho[clen - 1] != '/')
+    if (has_caminho && job->caminho[clen - 1] != '/')
     {
         if (clen + 1 >= sizeof(job->caminho))
         {
@@ -1158,6 +1167,23 @@ static void run_job(job_t *job)
     const char *cliente = job->cliente;
     const char *estado = job->estado;
     const char *caminho = job->caminho;
+
+    /* --- No caminho: run the test without any preset or macro. The scratchpad is cleared so
+     *     nothing stale (a preset, or a macro for [REPLAY MACRO]) is sent or replayed. --- */
+    if (caminho[0] == '\0')
+    {
+        preset_clear();
+        job->level = PRESET_LVL_NA;
+        job->bytes = 0;
+        job->has_crc = false;
+        st.msg_count = 0;
+        st.status = ST_RUNNING;
+        state_commit(&st);
+        ESP_LOGI(TAG, "run %.0f: no caminho, test without preset or macro (scratchpad cleared)", st.id_num);
+        xTaskNotify(s_uart_task, 0, eSetValueWithOverwrite);
+        job_finish(job, "200 OK", &st);
+        return;
+    }
 
     /* --- Resolve preset: cliente, estado, default --- */
     char urls[3][PRESET_URL_LEN];
@@ -1348,10 +1374,13 @@ static void uart_task(void *arg)
             continue;
         }
 
-        /* --- UART transfer (emulated) --- */
-        ESP_LOGI(TAG, "%s", PRESET_SIM_ACTION_TEXT);
-        uint32_t tx_ms = (nbytes * 10u * 1000u) / PRESET_UART_BAUD + 1u;
-        vTaskDelay(pdMS_TO_TICKS(tx_ms));
+        /* --- UART transfer (emulated); nothing to send when the run has no preset --- */
+        if (nbytes > 0)
+        {
+            ESP_LOGI(TAG, "%s", PRESET_SIM_ACTION_TEXT);
+            uint32_t tx_ms = (nbytes * 10u * 1000u) / PRESET_UART_BAUD + 1u;
+            vTaskDelay(pdMS_TO_TICKS(tx_ms));
+        }
 
         /* --- Test run (simulated): status 1 -> 2 when the timer fires --- */
         esp_timer_stop(s_sim_timer); /* ignore error if not running */

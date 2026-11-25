@@ -53,7 +53,7 @@ Base URL: `http://{IP_DO_PROG}`
 - `Content-Type` is not required to be exactly `application/json`. Parse the body as JSON regardless.
 - `produto` is informational only, so it is optional.
 - `cliente` and `estado` are optional. A missing or empty one skips that lookup step.
-- `caminho` is normalized: a trailing `/` is added if missing. It is required.
+- `caminho` is normalized: a trailing `/` is added if missing. It is optional: when missing or blank, no preset or macro is fetched, the scratchpad is cleared and the test runs without one.
 - Surrounding whitespace in string fields is trimmed.
 - Hex content: whitespace, line breaks and `*` characters are stripped, upper and lower case both accepted. A `0x` prefix is not expected.
 - Inline comments (preset and macro files): `//` and everything after it up to the end of the line is ignored, anywhere in the file, including a comment line before the macro `#` header. Comments are removed right after the download, so they count toward the download limit (`PRESET_MAX_HEX_CHARS`, 6144 bytes) but not toward the 2048-byte macro limit, and the stored text and its CRC do not include them. A single `/` is not a comment and is rejected as an invalid character.
@@ -139,7 +139,7 @@ If none exist, the start fails (see error handling, still to be defined).
 | Case | HTTP code | Body |
 |---|---|---|
 | Missing or wrong `X-API-Key` | 401 | Empty |
-| Invalid JSON or missing `id` / `caminho` | 400 | Status object, `status: 3` |
+| Invalid JSON or missing `id` | 400 | Status object, `status: 3` |
 | Run already in progress | 409 | Status object of the current run (state untouched) |
 | Firmware update download, NVS format or reboot in progress (see "Admin endpoints") | 409 | Status object with the request `id`, `status: 3` and `message: ["firmware update in progress, try again later"]` (stored state untouched) |
 | Selector in use (the Prog menu is in transparent mode or replaying a macro from the menu, see "Macro file") | 409 | Status object with the request `id`, `status: 3` and `message: ["selector in use, try again later"]` (stored state untouched). Applies to every run, not only macros |
@@ -369,7 +369,7 @@ Expected: `status` 1 for about 5 s after the start, then 2. Before any run: `{"i
 |------|-----|----------|
 | Wrong or missing key | Remove or change `X-API-Key` | `401`, empty body |
 | Invalid JSON | Send `{ "id": 1,` | `400`, status object, `status: 3` |
-| Missing `id` or `caminho` | Remove the field | `400` |
+| Missing `id` | Remove the field | `400` |
 | Path traversal | `"cliente": "../x"` | `400` |
 | Busy | Send a second `POST` before `/status` shows 2 (use a long-running preset or shorten the wait between sends) | `409` with the current run's status object |
 | Preset not found | Use a `caminho` where none of the 3 files exist | `404`, one message per tried URL |

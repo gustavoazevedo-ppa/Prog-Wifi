@@ -51,7 +51,7 @@ Inicia uma execução de teste.
 | Campo | Tipo | Obrigatório | Descrição |
 |-------|------|-------------|-----------|
 | `id` | número ou string numérica | **Sim** | Identificador da execução. É devolvido igual no `/status`. `1234` e `"1234"` são aceitos, e o tipo enviado é o tipo devolvido. |
-| `caminho` | string | **Sim** | URL base dos presets. Deve começar com `http://` ou `https://`. A `/` final é adicionada se faltar. |
+| `caminho` | string | Não | URL base dos presets. Deve começar com `http://` ou `https://`. A `/` final é adicionada se faltar. Se ausente ou vazio, nenhum preset ou macro é buscado, o preset/macro em memória é apagado e o teste roda sem eles. |
 | `cliente` | string | Não | Código do cliente. Usado na 1ª busca. Vazio ou ausente pula essa busca. |
 | `estado` | string | Não | UF. Usado na 2ª busca. Vazio ou ausente pula essa busca. |
 | `produto` | string | Não | Apenas informativo (aparece no log e no histórico). |
@@ -109,7 +109,7 @@ O corpo de todas as respostas (exceto `401`) tem o mesmo formato do `/status`: `
 | HTTP | Situação | Corpo |
 |------|----------|-------|
 | **200** | Preset encontrado e teste iniciado | `{"id":1234,"status":1,"message":[]}` |
-| 400 | JSON inválido, `id` ou `caminho` ausentes, etc. | `status: 3` e a causa em `message` |
+| 400 | JSON inválido, `id` ausente, etc. | `status: 3` e a causa em `message` |
 | 401 | `X-API-Key` ausente ou errada | vazio |
 | 404 | `exemplo.conf` não existe em nenhuma das 3 URLs | `status: 3`, uma mensagem por URL tentada |
 | 409 | Já existe um teste em andamento | estado do teste atual (o estado dele não é alterado) |
@@ -127,7 +127,6 @@ Mensagens de `400` (campo `message`):
 | `invalid JSON` | Corpo não é um objeto JSON válido |
 | `missing id` | Campo `id` ausente ou de tipo inválido |
 | `id must be a number or numeric string` | `id` é uma string não numérica |
-| `missing caminho` | `caminho` ausente ou vazio |
 | `caminho must start with http:// or https://` | Protocolo inválido (SMB/FTP não são suportados) |
 | `cliente/estado contain invalid characters` | `cliente` ou `estado` com `/`, `\` ou `..` |
 | `caminho too long` | `caminho` grande demais |
@@ -137,9 +136,6 @@ Exemplos de resposta:
 ```json
 // 200 - iniciado
 {"id":1234,"status":1,"message":[]}
-
-// 400 - sem caminho
-{"id":1234,"status":3,"message":["missing caminho"]}
 
 // 404 - nenhum arquivo encontrado
 {"id":1234,"status":3,"message":[
