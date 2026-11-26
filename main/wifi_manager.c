@@ -8,19 +8,19 @@
 #include "nvs_flash.h"
 #include "nvs.h"
 
-#define WIFI_SSID "PED-TESTES"
-#define WIFI_PASS "74gu19u0Du"
-// #define WIFI_SSID "PPA_Alarme"
-// #define WIFI_PASS "pp@wifi123"
+// #define WIFI_SSID "PED-TESTES"
+// #define WIFI_PASS "74gu19u0Du"
+#define WIFI_SSID "PPA_Alarme"
+#define WIFI_PASS "pp@wifi123"
 #define WIFI_ENABLED 1 // 1 = Wi-Fi on, 0 = Wi-Fi disabled (driver never started, Ethernet only)
 #define WIFI_MAX_RETRY 1
-#define WIFI_RECONNECT_DELAY_MS 5000 // Base delay for the first delayed reconnect attempt
+#define WIFI_RECONNECT_DELAY_MS 1000 // Base delay for the first delayed reconnect attempt
 
 // Exponential backoff bounds for periodic reconnect. A permanently-bad AP would
 // otherwise churn Wi-Fi/DMA buffers every 5s forever, starving the ENC28J60 driver
 // (see "no mem for receive buffer" / "tx_ready_sem expired"). Backoff caps the churn.
 #define WIFI_RECONNECT_MAX_DELAY_MS 300000 // 5 minutes ceiling
-#define WIFI_RECONNECT_BACKOFF_FACTOR 2    // double the delay after each failed attempt
+#define WIFI_RECONNECT_BACKOFF_FACTOR 1    // double the delay after each failed attempt
 
 #define MAX_SSID_LEN 32
 #define MAX_PASS_LEN 64
@@ -193,13 +193,13 @@ void wifi_init_sta(void)
             .pmf_cfg = {.capable = true, .required = false}}};
 
     char ssid[MAX_SSID_LEN + 1] = {0}, pass[MAX_PASS_LEN + 1] = {0};
-    if (wifi_load_credentials(ssid, sizeof(ssid), pass, sizeof(pass)))
-    {
-        ESP_LOGI(TAG, "Loaded credentials from NVS: %s", ssid);
-        strncpy((char *)wifi_config.sta.ssid, ssid, sizeof(wifi_config.sta.ssid) - 1);
-        strncpy((char *)wifi_config.sta.password, pass, sizeof(wifi_config.sta.password) - 1);
-    }
-    else
+    // if (wifi_load_credentials(ssid, sizeof(ssid), pass, sizeof(pass)))
+    // {
+    //     ESP_LOGI(TAG, "Loaded credentials from NVS: %s", ssid);
+    //     strncpy((char *)wifi_config.sta.ssid, ssid, sizeof(wifi_config.sta.ssid) - 1);
+    //     strncpy((char *)wifi_config.sta.password, pass, sizeof(wifi_config.sta.password) - 1);
+    // }
+    // else
     {
         ESP_LOGI(TAG, "No saved credentials, storing default");
         wifi_store_credentials(WIFI_SSID, WIFI_PASS);

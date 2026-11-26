@@ -48,7 +48,7 @@
 #define CONSOLE_AUTH_USER "admin"                  /* basic auth for /console */
 #define CONSOLE_AUTH_PASS "Ppastinger123"
 #define PRESET_FILE_NAME "exemplo.conf"
-#define PRESET_SIM_RUN_MS 5000                     /* simulated run: status 1 -> 2 */
+#define PRESET_SIM_RUN_MS 10000                     /* simulated run: status 1 -> 2 */
 #define PRESET_SIM_ACTION_TEXT "UART: send preset to DUT and start tests (simulated)"
 #define PRESET_UART_BAUD 9600                      /* used to emulate TX time */
 #define PRESET_FETCH_TIMEOUT_MS 5000
@@ -964,12 +964,15 @@ static void sim_run_done_cb(void *arg)
     if (s_state.status == ST_RUNNING)
     {
         s_state.status = ST_OK;
+        add_msg(&s_state, "%s", "SUCESSO");
+        // add_msg(&s_state, "%s", "ERRO Teste linha 2");
+        // add_msg(&s_state, "%s", "ERRO Teste linha 3");
         finished = true;
     }
     xSemaphoreGive(s_lock);
     if (finished)
     {
-        ESP_LOGI(TAG, "Simulated run finished: status 2 (OK)");
+        ESP_LOGI(TAG, "Simulated run finished: status 3 (ERROR)");
     }
 }
 
