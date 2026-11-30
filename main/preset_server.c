@@ -1243,6 +1243,11 @@ static void run_job(job_t *job)
                 refuse = "no jig test for this model";
             }
         }
+        if (refuse == NULL)
+        {
+            /* Commit the unlisted-produto note before the link can finish and edit s_state */
+            state_commit(&st);
+        }
         if (refuse == NULL && !jiga_link_start(sel.test, jiga_run_done))
         {
             refuse = "jig link unavailable";

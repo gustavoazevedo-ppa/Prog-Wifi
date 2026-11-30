@@ -187,11 +187,12 @@ static void link_task(void *arg)
         }
 
         jiga_link_done_cb_t done = s_done;
+        // Free the link before reporting: a Stinger that sees the result may post the next run at once
+        s_busy = false;
         if (done != NULL)
         {
             done(pass, reason);
         }
-        s_busy = false;
     }
 }
 
