@@ -15,6 +15,9 @@ idf_component_register(
         "selector_port.c"
         "selector_bridge.c"
         "selector_tr_menu.c"
+        "jiga_wire.c"
+        "jiga_legero.c"
+        "jiga_models.c"
     INCLUDE_DIRS "."
     REQUIRES
         nvs_flash

@@ -1,0 +1,357 @@
+/* Host unit tests for jiga_wire, jiga_legero and jiga_models. See tests/run_host_tests.ps1. */
+
+#include <stdio.h>
+#include <string.h>
+
+#include "jiga_legero.h"
+#include "jiga_models.h"
+#include "jiga_wire.h"
+
+static int s_checks;
+static int s_failed;
+
+#define CHECK(cond)                                                          \
+    do                                                                       \
+    {                                                                        \
+        s_checks++;                                                          \
+        if (!(cond))                                                         \
+        {                                                                    \
+            s_failed++;                                                      \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);           \
+        }                                                                    \
+    } while (0)
+
+/* ---------------- jiga_wire ---------------- */
+
+static void build(uint8_t cmd1, uint8_t exp_cks)
+{
+    uint8_t f[8];
+    CHECK(jiga_wire_build_request(JIGA_FAMILY_POP, cmd1, 1, 0, f, sizeof(f)) == 8);
+    CHECK(f[0] == 0x7E && f[1] == 0x08 && f[2] == 'J' && f[3] == cmd1 && f[4] == 1 && f[5] == 0);
+    CHECK(f[6] == exp_cks);
+    CHECK(f[7] == 0x81);
+}
+
+static void make_resp(uint8_t *r, uint8_t enc, bool ok)
+{
+    memset(r, 0, 13);
+    r[0] = 0x7E;
+    r[1] = 0x0D;
+    r[2] = 'J';
+    r[9] = enc;
+    if (ok)
+    {
+        r[4] = 'O';
+        r[5] = 'K';
+    }
+}
+
+static int feed_all(jiga_parser_t *p, const uint8_t *b, size_t n, jiga_response_t *out)
+{
+    int count = 0;
+    for (size_t i = 0; i < n; i++)
+    {
+        if (jiga_wire_parser_feed(p, b[i], out))
+        {
+            count++;
+        }
+    }
+    return count;
+}
+
+static void test_wire(void)
+{
+    uint8_t f[8];
+    uint8_t r[13];
+    jiga_parser_t p;
+    jiga_response_t resp;
+
+    /* Frames from docs/jiga-familia-pop-legero.md. */
+    build(6, 0xC4);
+    build(11, 0xC9);
+    build(1, 0xC3);
+    build(2, 0xC0);
+    build(0, 0xC2);
+    build(7, 0xC5);
+
+    CHECK(jiga_wire_build_request(JIGA_FAMILY_POP, 1, 1, 0, f, 7) == 0);
+    CHECK(jiga_wire_build_request(JIGA_FAMILY_TRIFLEX, 1, 1, 0, f, sizeof(f)) == 0);
+
+    jiga_wire_parser_init(&p, JIGA_FAMILY_POP);
+    make_resp(r, 0x55, true);
+    CHECK(feed_all(&p, r, 11, &resp) == 0);
+    CHECK(jiga_wire_parser_feed(&p, r[11], &resp));
+    CHECK(resp.len == 12);
+    CHECK(jiga_wire_pop_encoder(&resp) == 0x55);
+    CHECK(jiga_wire_pop_is_ok(&resp));
+
+    make_resp(r, 0x10, false);
+    CHECK(feed_all(&p, r, 13, &resp) == 1); /* 13th byte is ignored */
+    CHECK(!jiga_wire_pop_is_ok(&resp));
+
+    /* Garbage before the frame and a truncated frame followed by a good one. */
+    {
+        uint8_t stream[64];
+        size_t n = 0;
+        stream[n++] = 0x00;
+        stream[n++] = 0xFF;
+        stream[n++] = 0x7E; /* truncated start, then a new header */
+        stream[n++] = 0x7E;
+        stream[n++] = 0x0D;
+        stream[n++] = 'X'; /* bad id */
+        make_resp(r, 0x77, true);
+        memcpy(stream + n, r, 13);
+        n += 13;
+        jiga_wire_parser_reset(&p);
+        CHECK(feed_all(&p, stream, n, &resp) == 1);
+        CHECK(jiga_wire_pop_encoder(&resp) == 0x77);
+    }
+
+    /* Wrong size byte: header, 0x7E (restart), good frame. */
+    {
+        uint8_t stream[32];
+        size_t n = 0;
+        stream[n++] = 0x7E;
+        stream[n++] = 0x11;
+        make_resp(r, 0x21, true);
+        memcpy(stream + n, r, 13);
+        n += 13;
+        jiga_wire_parser_reset(&p);
+        CHECK(feed_all(&p, stream, n, &resp) == 1);
+        CHECK(jiga_wire_pop_encoder(&resp) == 0x21);
+    }
+
+    /* Encoder byte equal to the header value does not break the frame. */
+    make_resp(r, 0x7E, true);
+    jiga_wire_parser_reset(&p);
+    CHECK(feed_all(&p, r, 13, &resp) == 1);
+    CHECK(jiga_wire_pop_encoder(&resp) == 0x7E);
+
+    /* Two frames back to back. */
+    {
+        uint8_t stream[26];
+        make_resp(stream, 1, true);
+        make_resp(stream + 13, 2, true);
+        jiga_wire_parser_reset(&p);
+        CHECK(feed_all(&p, stream, 26, &resp) == 2);
+    }
+}
+
+/* ---------------- jiga_legero ---------------- */
+
+static jiga_response_t make_pop(uint8_t enc, bool ok)
+{
+    uint8_t raw[13];
+    jiga_parser_t p;
+    jiga_response_t resp;
+
+    make_resp(raw, enc, ok);
+    jiga_wire_parser_init(&p, JIGA_FAMILY_POP);
+    memset(&resp, 0, sizeof(resp));
+    feed_all(&p, raw, 13, &resp);
+    return resp;
+}
+
+typedef struct
+{
+    uint8_t enc_step; /* encoder value reported, advanced per motor-on step */
+    bool ok;
+    bool silent; /* never answer */
+    bool same_enc; /* encoder never changes */
+    uint32_t answer_every_ms;
+} sim_t;
+
+/* Runs the sequencer with a simulated product. Returns the final output. */
+static jiga_legero_out_t run_sim(jiga_legero_t *t, sim_t *sim, uint32_t max_ms)
+{
+    jiga_legero_out_t out;
+    uint32_t now = 0;
+    uint32_t last_ans = 0;
+    uint8_t enc = 10;
+
+    jiga_legero_start(t, now);
+    jiga_legero_poll(t, now, &out);
+    for (; now < max_ms && out.state == JIGA_RUN_RUNNING; now++)
+    {
+        if (!sim->silent && now - last_ans >= sim->answer_every_ms)
+        {
+            if (out.cmd1 == 1 && !sim->same_enc)
+            {
+                enc = (uint8_t)(enc + 3);
+            }
+            jiga_response_t r = make_pop(enc, sim->ok);
+            jiga_legero_on_response(t, &r, now);
+            last_ans = now;
+        }
+        jiga_legero_poll(t, now, &out);
+    }
+    return out;
+}
+
+static void check_safe_stop(const jiga_legero_out_t *o)
+{
+    CHECK(o->stop_len == 2);
+    CHECK(o->stop_cmd1[0] == 2 && o->stop_cmd1[1] == 11 && o->stop_cmd2 == 1);
+}
+
+static void test_legero(void)
+{
+    jiga_legero_t t;
+    jiga_legero_out_t o;
+    sim_t sim;
+
+    CHECK(jiga_legero_cycle_step_count == 12);
+    {
+        uint32_t sum = 0;
+        for (unsigned i = 0; i < jiga_legero_cycle_step_count; i++)
+        {
+            sum += jiga_legero_cycle_steps[i].hold_u;
+        }
+        CHECK(sum == JIGA_LEGERO_U_PER_CYCLE);
+    }
+
+    /* Full pass. */
+    memset(&sim, 0, sizeof(sim));
+    sim.ok = true;
+    sim.answer_every_ms = 5;
+    jiga_legero_init(&t);
+    o = run_sim(&t, &sim, 60000);
+    CHECK(o.state == JIGA_RUN_PASS);
+    CHECK(o.reason == JIGA_FAIL_NONE);
+    check_safe_stop(&o);
+
+    /* Running output has no stop sequence and carries the command. */
+    jiga_legero_init(&t);
+    jiga_legero_start(&t, 0);
+    jiga_legero_poll(&t, 0, &o);
+    CHECK(o.state == JIGA_RUN_RUNNING && o.cmd1 == 6 && o.cmd2 == 1 && o.stop_len == 0);
+
+    /* Encoder A equals B. */
+    memset(&sim, 0, sizeof(sim));
+    sim.ok = true;
+    sim.same_enc = true;
+    sim.answer_every_ms = 5;
+    jiga_legero_init(&t);
+    o = run_sim(&t, &sim, 60000);
+    CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_ENC_STUCK);
+    check_safe_stop(&o);
+
+    /* Final config not answered with OK. */
+    memset(&sim, 0, sizeof(sim));
+    sim.ok = false;
+    sim.answer_every_ms = 5;
+    jiga_legero_init(&t);
+    o = run_sim(&t, &sim, 60000);
+    CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_CONFIG_NOT_OK);
+    check_safe_stop(&o);
+
+    /* Response timeout, no answer at all. */
+    memset(&sim, 0, sizeof(sim));
+    sim.silent = true;
+    jiga_legero_init(&t);
+    o = run_sim(&t, &sim, 60000);
+    CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_NO_RESPONSE);
+    check_safe_stop(&o);
+
+    /* Total time limit: product answers but the limit is short. */
+    memset(&sim, 0, sizeof(sim));
+    sim.ok = true;
+    sim.answer_every_ms = 5;
+    jiga_legero_init(&t);
+    t.total_limit_ms = 3000;
+    o = run_sim(&t, &sim, 60000);
+    CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_TOTAL_TIMEOUT);
+    check_safe_stop(&o);
+
+    /* Abort while running, and abort after the end keeps the result. */
+    jiga_legero_init(&t);
+    jiga_legero_start(&t, 0);
+    jiga_legero_abort(&t, 10, &o);
+    CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_ABORTED);
+    check_safe_stop(&o);
+
+    memset(&sim, 0, sizeof(sim));
+    sim.ok = true;
+    sim.answer_every_ms = 5;
+    jiga_legero_init(&t);
+    o = run_sim(&t, &sim, 60000);
+    jiga_legero_abort(&t, 99999, &o);
+    CHECK(o.state == JIGA_RUN_PASS);
+    check_safe_stop(&o);
+}
+
+/* ---------------- jiga_models ---------------- */
+
+static void test_models(void)
+{
+    jiga_selection_t s;
+
+    /* Table 1. */
+    CHECK(jiga_models_from_popup("AGILITY LEGERO  V2.3") == JIGA_MODEL_LEGERO_V2);
+    CHECK(jiga_models_from_popup("AGILITY LEGERO  V2.6") == JIGA_MODEL_LEGERO_V2);
+    CHECK(jiga_models_from_popup("  agility   legero v2.5  ") == JIGA_MODEL_LEGERO_V2);
+    CHECK(jiga_models_from_popup("xx\x01 AGILITY LEGERO  V2.4") == JIGA_MODEL_LEGERO_V2);
+    CHECK(jiga_models_from_popup("AGILITY LEGERO  V2.") == JIGA_MODEL_LEGERO_V2); /* truncated */
+    CHECK(jiga_models_from_popup("AGILITY LEGERO") == JIGA_MODEL_LEGERO_V2);
+    CHECK(jiga_models_from_popup("AGILITY ") == JIGA_MODEL_UNKNOWN); /* ambiguous */
+    CHECK(jiga_models_from_popup("AGILITY LEGERO  V2.7") == JIGA_MODEL_UNKNOWN);
+    CHECK(jiga_models_from_popup("TRIFLEX CONNECT v2.34") == JIGA_MODEL_CONNECT);
+    CHECK(jiga_models_from_popup("TRIFLEX FULL RANGE V3.14") == JIGA_MODEL_FULL_RANGE);
+    CHECK(jiga_models_from_popup("STriflex Facility Axis") == JIGA_MODEL_FACILITY);
+    CHECK(jiga_models_from_popup("AGILITY CANCELA V1.5") == JIGA_MODEL_CANCELA_V1);
+    CHECK(jiga_models_from_popup("") == JIGA_MODEL_UNKNOWN);
+    CHECK(jiga_models_from_popup(NULL) == JIGA_MODEL_UNKNOWN);
+    CHECK(jiga_models_from_popup("HELLO WORLD") == JIGA_MODEL_UNKNOWN);
+
+    /* Table 2. */
+    CHECK(jiga_models_from_produto("12346") == JIGA_MODEL_LEGERO_V2);
+    CHECK(jiga_models_from_produto(" 12346 ") == JIGA_MODEL_LEGERO_V2);
+    CHECK(jiga_models_from_produto("12399") == JIGA_MODEL_UNKNOWN);
+    CHECK(jiga_models_from_produto("") == JIGA_MODEL_UNKNOWN);
+    CHECK(jiga_models_from_produto(NULL) == JIGA_MODEL_UNKNOWN);
+
+    /* Selection, check enabled. */
+    jiga_models_select_ex("AGILITY LEGERO  V2.4", "12346", true, &s);
+    CHECK(s.status == JIGA_SEL_OK && s.test == JIGA_TEST_LEGERO && s.family == JIGA_FAMILY_POP);
+    CHECK(s.msg[0] == '\0');
+
+    jiga_models_select_ex("TRIFLEX CONNECT v2.34", "12346", true, &s);
+    CHECK(s.status == JIGA_SEL_REFUSE_MISMATCH);
+    CHECK(strcmp(s.msg, "produto 12346 expects model LEGERO_V2, central shows "
+                        "\"TRIFLEX CONNECT v2.34\" (CONNECT)") == 0);
+
+    jiga_models_select_ex("AGILITY LEGERO  V2.4", "12399", true, &s);
+    CHECK(s.status == JIGA_SEL_NOTE_UNLISTED && s.test == JIGA_TEST_LEGERO);
+    CHECK(strcmp(s.msg, "produto 12399 not in table, test chosen by pop-up only") == 0);
+
+    jiga_models_select_ex("AGILITY LEGERO  V2.4", "", true, &s);
+    CHECK(s.status == JIGA_SEL_OK);
+    jiga_models_select_ex("AGILITY LEGERO  V2.4", NULL, true, &s);
+    CHECK(s.status == JIGA_SEL_OK);
+
+    /* Unknown pop-up refuses regardless of the check. */
+    jiga_models_select_ex("garbage", "12346", true, &s);
+    CHECK(s.status == JIGA_SEL_REFUSE_POPUP_UNKNOWN);
+    jiga_models_select_ex("garbage", NULL, false, &s);
+    CHECK(s.status == JIGA_SEL_REFUSE_POPUP_UNKNOWN);
+
+    /* Check disabled: produto ignored, mismatch and unlisted are silent. */
+    jiga_models_select_ex("AGILITY LEGERO  V2.4", "99999", false, &s);
+    CHECK(s.status == JIGA_SEL_OK && s.msg[0] == '\0');
+    jiga_models_select_ex("TRIFLEX CONNECT v2.34", "12346", false, &s);
+    CHECK(s.status == JIGA_SEL_REFUSE_NO_TEST); /* recognised, no test yet */
+    CHECK(s.model == JIGA_MODEL_CONNECT && s.family == JIGA_FAMILY_TRIFLEX);
+
+    /* Default wrapper follows the compile-time define. */
+    jiga_models_select("TRIFLEX CONNECT v2.34", "12346", &s);
+    CHECK(s.status == (JIGA_PRODUTO_CHECK_ENABLED ? JIGA_SEL_REFUSE_MISMATCH : JIGA_SEL_REFUSE_NO_TEST));
+}
+
+int main(void)
+{
+    test_wire();
+    test_legero();
+    test_models();
+    printf("%d checks, %d failed\n", s_checks, s_failed);
+    return s_failed ? 1 : 0;
+}
