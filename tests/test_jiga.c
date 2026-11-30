@@ -539,6 +539,18 @@ static void test_models(void)
     jiga_models_select_ex("AGILITY SP V1.4", NULL, false, &s);
     CHECK(s.status == JIGA_SEL_REFUSE_POPUP_UNKNOWN);
 
+    /* Cancela V1.3-V1.6: recognised, refused with the stub message, never runnable. */
+    jiga_models_select_ex("AGILITY CANCELA V1.3", NULL, false, &s);
+    CHECK(s.status == JIGA_SEL_REFUSE_NO_TEST && s.test == JIGA_TEST_STUB);
+    CHECK(s.model == JIGA_MODEL_CANCELA_V1 && s.family == JIGA_FAMILY_POP);
+    CHECK(strcmp(s.msg, "model CANCELA_V1: jig test not implemented yet (stub)") == 0);
+    jiga_models_select_ex("AGILITY CANCELA V1.6", "12346", false, &s);
+    CHECK(s.status == JIGA_SEL_REFUSE_NO_TEST && s.test == JIGA_TEST_STUB);
+    CHECK(jiga_models_from_popup("AGILITY CANCELA V1.2") == JIGA_MODEL_UNKNOWN);
+    CHECK(jiga_models_from_popup("AGILITY CANCELA V1.7") == JIGA_MODEL_UNKNOWN);
+    CHECK(jiga_models_from_popup("AGILITY CANCELA V1.") == JIGA_MODEL_CANCELA_V1); /* truncated */
+    /* The stub has no stepper, so jiga_link_supports() is false and no run starts. */
+    CHECK(jiga_pop_def_for(JIGA_TEST_STUB) == NULL);
     /* Default wrapper follows the compile-time define. */
     jiga_models_select("TRIFLEX CONNECT v2.34", "12346", &s);
     CHECK(s.status == (JIGA_PRODUTO_CHECK_ENABLED ? JIGA_SEL_REFUSE_MISMATCH : JIGA_SEL_REFUSE_NO_TEST));

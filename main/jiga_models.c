@@ -23,7 +23,9 @@ typedef struct
 
 static const model_row_t s_models[] = {
     { JIGA_MODEL_LEGERO_V2,    "LEGERO_V2",    JIGA_FAMILY_POP,     JIGA_TEST_LEGERO },
-    { JIGA_MODEL_CANCELA_V1,   "CANCELA_V1",   JIGA_FAMILY_POP,     JIGA_TEST_NONE   },
+    /* TODO(J8): Cancela has no study note and the original jig never dispatches it,
+     * so the test is a stub: the model is recognised and the run is refused. */
+    { JIGA_MODEL_CANCELA_V1,   "CANCELA_V1",   JIGA_FAMILY_POP,     JIGA_TEST_STUB   },
     { JIGA_MODEL_AGILITY_SP,   "AGILITY_SP",   JIGA_FAMILY_POP,     JIGA_TEST_SP     },
     { JIGA_MODEL_AGILITY_HIBRIDA, "AGILITY_HIBRIDA", JIGA_FAMILY_POP, JIGA_TEST_HIBRIDA_AXIS },
     { JIGA_MODEL_AGILITY_AXIS, "AGILITY_AXIS", JIGA_FAMILY_POP,     JIGA_TEST_HIBRIDA_AXIS },
@@ -49,7 +51,10 @@ static const popup_row_t s_popups[] = {
     { "AGILITY LEGERO V2.4", JIGA_MODEL_LEGERO_V2    },
     { "AGILITY LEGERO V2.5", JIGA_MODEL_LEGERO_V2    },
     { "AGILITY LEGERO V2.6", JIGA_MODEL_LEGERO_V2    },
-    { "AGILITY CANCELA V1.", JIGA_MODEL_CANCELA_V1   },
+    { "AGILITY CANCELA V1.3", JIGA_MODEL_CANCELA_V1  },
+    { "AGILITY CANCELA V1.4", JIGA_MODEL_CANCELA_V1  },
+    { "AGILITY CANCELA V1.5", JIGA_MODEL_CANCELA_V1  },
+    { "AGILITY CANCELA V1.6", JIGA_MODEL_CANCELA_V1  },
     { "AGILITY SP V1.0",     JIGA_MODEL_AGILITY_SP   },
     { "AGILITY SP V1.1",     JIGA_MODEL_AGILITY_SP   },
     { "AGILITY SP V1.2",     JIGA_MODEL_AGILITY_SP   },
@@ -305,7 +310,12 @@ void jiga_models_select_ex(const char *popup, const char *produto, bool check_pr
         }
     }
 
-    if (row->test == JIGA_TEST_NONE)
+    if (row->test == JIGA_TEST_STUB)
+    {
+        out->status = JIGA_SEL_REFUSE_NO_TEST;
+        snprintf(out->msg, sizeof(out->msg), "model %s: jig test not implemented yet (stub)", row->name);
+    }
+    else if (row->test == JIGA_TEST_NONE)
     {
         out->status = JIGA_SEL_REFUSE_NO_TEST;
         snprintf(out->msg, sizeof(out->msg), "model %s has no jig test implemented", row->name);

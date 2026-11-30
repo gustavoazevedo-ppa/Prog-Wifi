@@ -26,7 +26,8 @@ typedef enum
     JIGA_TEST_NONE = 0, /* recognised model with no jig test implemented */
     JIGA_TEST_LEGERO,
     JIGA_TEST_HIBRIDA_AXIS, /* Agility Hibrida V1.4-V1.7 and Axis V1.0-V1.2 */
-    JIGA_TEST_SP /* Agility SP V1.0-V1.3, no encoder check */
+    JIGA_TEST_SP, /* Agility SP V1.0-V1.3, no encoder check */
+    JIGA_TEST_STUB /* Agility Cancela V1.3-V1.6: recognised, test undefined, never run */
 } jiga_test_t;
 
 typedef enum
