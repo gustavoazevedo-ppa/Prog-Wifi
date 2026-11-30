@@ -52,6 +52,8 @@ typedef struct
     jiga_family_t family;
     uint8_t len;
     uint8_t buf[JIGA_MAX_FRAME];
+    uint8_t pend_len; /* Triflex: bytes queued for (re)processing, see triflex_feed */
+    uint8_t pend[JIGA_MAX_FRAME * 2];
 } jiga_parser_t;
 
 /* Request checksum: bitwise NOT of the XOR of the first n bytes. */
@@ -70,7 +72,9 @@ void jiga_wire_parser_reset(jiga_parser_t *p);
 
 /* Feeds one received byte. Returns true and fills *out when a response is
  * accepted. Garbage before or inside a header is skipped and the parser
- * resyncs on the next 0x7E. */
+ * resyncs on the next 0x7E. Triflex: when a frame completes in the middle of
+ * the replay of a failed one, the bytes behind it stay queued and are
+ * processed on the next call, so none is lost. */
 bool jiga_wire_parser_feed(jiga_parser_t *p, uint8_t byte, jiga_response_t *out);
 
 /* Triflex frames are accepted only with a valid checksum and stop byte. */

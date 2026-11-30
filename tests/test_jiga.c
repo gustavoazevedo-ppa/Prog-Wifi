@@ -317,6 +317,59 @@ static void test_triflex_wire(void)
     jiga_wire_parser_reset(&p);
     CHECK(feed_all(&p, s, n, &resp) == 2);
 
+    /* Resync: a corrupted 19 byte candidate whose tail holds the start of a good frame. */
+    n = 0;
+    s[n++] = 0x7E;
+    s[n++] = 0x13;
+    s[n++] = 'L';
+    for (int i = 0; i < 7; i++)
+    {
+        s[n++] = 0x22;
+    }
+    n += tf_resp(s + n, 17, 'C', 0x0BBB); /* starts at byte 10, the candidate ends at byte 18 */
+    jiga_wire_parser_reset(&p);
+    CHECK(feed_all(&p, s, n, &resp) == 1 && jiga_wire_triflex_encoder(&resp) == 0x0BBB);
+
+    /* Resync: a bad checksum frame followed at once by a good one, and the other way round. */
+    n = tf_resp(s, 17, 'C', 1);
+    s[15] ^= 0x01;
+    n += tf_resp(s + n, 19, 'L', 0x0CCC);
+    jiga_wire_parser_reset(&p);
+    CHECK(feed_all(&p, s, n, &resp) == 1 && jiga_wire_triflex_encoder(&resp) == 0x0CCC && resp.len == 19);
+
+    n = tf_resp(s, 19, 'L', 0x0DDD);
+    n += tf_resp(s + n, 17, 'C', 2);
+    s[n - 3] ^= 0x01;
+    jiga_wire_parser_reset(&p);
+    CHECK(feed_all(&p, s, n, &resp) == 1 && jiga_wire_triflex_encoder(&resp) == 0x0DDD);
+
+    /* Resync: runs of header bytes, a stop byte as the last byte of a bad frame, and a long
+     * stream of bad frames followed by a good one (no byte of the good frame is lost). */
+    n = 0;
+    s[n++] = 0x7E;
+    s[n++] = 0x7E;
+    s[n++] = 0x7E;
+    n += tf_resp(s + n, 17, 'C', 0x0EEE);
+    jiga_wire_parser_reset(&p);
+    CHECK(feed_all(&p, s, n, &resp) == 1 && jiga_wire_triflex_encoder(&resp) == 0x0EEE);
+
+    {
+        uint8_t big[160];
+        size_t bn = 0;
+
+        for (int i = 0; i < 4; i++)
+        {
+            bn += tf_resp(big + bn, (i & 1) ? 19 : 17, 'C', (uint16_t)i);
+            big[bn - 3] ^= 0x01; /* checksum byte of this frame is now wrong */
+        }
+        bn += tf_resp(big + bn, 19, 'L', 0x0FFF);
+        jiga_wire_parser_reset(&p);
+        CHECK(feed_all(&p, big, bn, &resp) == 1 && jiga_wire_triflex_encoder(&resp) == 0x0FFF);
+        /* The parser is idle after the good frame: the next frame is taken at once. */
+        n = tf_resp(s, 17, 'C', 0x0123);
+        CHECK(feed_all(&p, s, n, &resp) == 1 && jiga_wire_triflex_encoder(&resp) == 0x0123);
+    }
+
     /* Pop is unchanged. */
     CHECK(jiga_wire_build_request(JIGA_FAMILY_TRIFLEX, 1, 1, 0, f, sizeof(f)) == 0);
     jiga_wire_parser_init(&p, JIGA_FAMILY_POP);
@@ -590,6 +643,8 @@ typedef struct
     uint8_t id; /* request id, 0 = 'C' */
     uint8_t resp_id; /* response id, 0 = same as id */
     uint8_t resp_len; /* response length, 0 = 17 */
+    uint8_t flip_state; /* cycle flip test: 0 = idle, 1 = on the other side in cycle 2, 2 = back */
+    bool cycle_flip; /* side flips when cycle 2 starts and flips back at its fast forward row */
 } tf_sim_t;
 
 typedef struct
@@ -717,6 +772,19 @@ static void tf_run(tf_sim_t *sim, jiga_triflex_t *t, uint32_t max_ms, uint32_t a
             break;
         }
         cmd = out.req.cmd1;
+        if (sim->cycle_flip && out.cycle == 1)
+        {
+            if (sim->flip_state == 0)
+            {
+                sim->side_b = !sim->side_b; /* cycle 2 starts on the other side: START marks it */
+                sim->flip_state = 1;
+            }
+            else if (sim->flip_state == 1 && (cmd == 0x14 || (sim->set20 && cmd == 0x0C)))
+            {
+                sim->side_b = !sim->side_b; /* back before STOP is checked */
+                sim->flip_state = 2;
+            }
+        }
         if (out.req.id != (sim->id ? sim->id : 'C') || !tf_cmd_valid(cmd, sim->set20))
         {
             res->bad_cmd = true;
@@ -795,6 +863,17 @@ static void test_triflex(void)
     jiga_triflex_init(&t, def);
     tf_run(&sim, &t, 60000, 0, &res);
     CHECK(res.state == JIGA_RUN_FAIL && res.stop_ok);
+
+    /* Side marks are per cycle: cycle 1 runs on side A, cycle 2 starts on side B (START marks B)
+     * and the product is back on side A when STOP is checked. A stale side A mark from cycle 1
+     * would accept it. Fails when the reset in advance() is removed. */
+    tf_sim_init(&sim, false);
+    sim.cycle_flip = true;
+    jiga_triflex_init(&t, def);
+    tf_run(&sim, &t, 60000, 0, &res);
+    CHECK(sim.flip_state == 2);
+    CHECK(res.state == JIGA_RUN_FAIL && res.reason == JIGA_FAIL_WINDOW_TIMEOUT && res.stop_ok);
+    CHECK(res.out.cycle == 1);
 
     /* Silent product: no response. */
     tf_sim_init(&sim, false);

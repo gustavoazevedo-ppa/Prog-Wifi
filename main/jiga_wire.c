@@ -35,6 +35,7 @@ size_t jiga_wire_build_request(jiga_family_t family, uint8_t cmd1, uint8_t cmd2,
 void jiga_wire_parser_reset(jiga_parser_t *p)
 {
     p->len = 0;
+    p->pend_len = 0;
 }
 
 void jiga_wire_parser_init(jiga_parser_t *p, jiga_family_t family)
@@ -130,31 +131,37 @@ static bool triflex_push(jiga_parser_t *p, uint8_t byte, jiga_response_t *out, b
 }
 
 /* On a failed frame the first byte is dropped and the rest is replayed so a
- * header inside the discarded span is not lost (bounded by the frame size). */
+ * header inside the discarded span is not lost (bounded by the frame size).
+ * The replay queue lives in the parser: when a frame is accepted mid-replay the
+ * bytes still queued behind it are kept for the next call. */
 static bool triflex_feed(jiga_parser_t *p, uint8_t byte, jiga_response_t *out)
 {
-    uint8_t q[JIGA_MAX_FRAME * 2];
-    size_t qn = 1;
-    size_t qi = 0;
-
-    q[0] = byte;
-    while (qi < qn)
+    if (p->pend_len < sizeof(p->pend))
+    {
+        p->pend[p->pend_len++] = byte;
+    }
+    while (p->pend_len > 0)
     {
         bool failed = false;
-        if (triflex_push(p, q[qi++], out, &failed))
+        uint8_t b = p->pend[0];
+
+        p->pend_len--;
+        memmove(p->pend, p->pend + 1, p->pend_len);
+        if (triflex_push(p, b, out, &failed))
         {
             return true;
         }
         if (failed)
         {
-            uint8_t t[JIGA_MAX_FRAME * 2];
             size_t n = (size_t)p->len - 1;
-            size_t rest = qn - qi;
-            memcpy(t, p->buf + 1, n);
-            memcpy(t + n, q + qi, rest);
-            memcpy(q, t, n + rest);
-            qn = n + rest;
-            qi = 0;
+
+            if (n + p->pend_len > sizeof(p->pend))
+            {
+                n = sizeof(p->pend) - p->pend_len; /* cannot happen: the queue holds at most one frame */
+            }
+            memmove(p->pend + n, p->pend, p->pend_len);
+            memcpy(p->pend, p->buf + 1, n);
+            p->pend_len = (uint8_t)(p->pend_len + n);
             p->len = 0;
         }
     }
