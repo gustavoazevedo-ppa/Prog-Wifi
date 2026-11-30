@@ -81,6 +81,42 @@ static const jiga_pop_def_t s_hibrida_axis_def = {
     HIBRIDA_AXIS_CMD2,
 };
 
+/*
+ * Agility SP V1.0-V1.3 (docs/jiga-familia-agility-sp.md): no encoder check and
+ * no fail path in the original. The Prog only adds the response timeout, the
+ * total limit and the final OK check. CMD2 = 0: the original inherits CMD2
+ * from the previous test, 0 is the clean value (open question J9/J10).
+ */
+#define SP_CYCLES 3
+#define SP_CMD2 0
+
+static const jiga_step_t s_sp_cycle[] = {
+    { CMD_REST,            SP_CMD2,  100, JIGA_CHK_NONE },
+    { CMD_MOTOR_ON,        SP_CMD2, 1000, JIGA_CHK_NONE },
+    { CMD_MOTOR_ON,        SP_CMD2, 1000, JIGA_CHK_NONE },
+    { CMD_MOTOR_OFF,       SP_CMD2, 1000, JIGA_CHK_NONE },
+    { CMD_MOTOR_OFF,       SP_CMD2, 1000, JIGA_CHK_NONE },
+    { CMD_REST,            SP_CMD2, 1000, JIGA_CHK_NONE },
+    { CMD_MOTOR_OPPOSITE,  SP_CMD2, 1000, JIGA_CHK_NONE },
+    { CMD_MOTOR_OPPOSITE,  SP_CMD2, 1000, JIGA_CHK_NONE },
+    { CMD_MOTOR_OFF,       SP_CMD2, 1000, JIGA_CHK_NONE },
+    { CMD_MOTOR_OFF,       SP_CMD2, 1000, JIGA_CHK_NONE },
+    { CMD_REST,            SP_CMD2, 1000, JIGA_CHK_NONE },
+};
+
+static const jiga_step_t s_sp_final[] = {
+    { CMD_END_STROKE,      SP_CMD2,   50, JIGA_CHK_NONE },
+    { CMD_CONFIG,          SP_CMD2,  100, JIGA_CHK_OK   },
+};
+
+static const jiga_pop_def_t s_sp_def = {
+    "sp",
+    s_sp_cycle, ARRAY_LEN(s_sp_cycle),
+    s_sp_final, ARRAY_LEN(s_sp_final),
+    SP_CYCLES,
+    SP_CMD2,
+};
+
 const jiga_pop_def_t *jiga_pop_def_for(jiga_test_t test)
 {
     switch (test)
@@ -89,6 +125,8 @@ const jiga_pop_def_t *jiga_pop_def_for(jiga_test_t test)
         return &s_legero_def;
     case JIGA_TEST_HIBRIDA_AXIS:
         return &s_hibrida_axis_def;
+    case JIGA_TEST_SP:
+        return &s_sp_def;
     default:
         return NULL;
     }

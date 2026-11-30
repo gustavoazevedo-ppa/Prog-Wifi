@@ -379,6 +379,75 @@ static void test_hibrida_axis(void)
     check_safe_stop_cmd2(&o, 0);
 }
 
+/* ---------------- jiga_pop (Agility SP) ---------------- */
+
+static void test_sp(void)
+{
+    jiga_pop_t t;
+    jiga_out_t o;
+    sim_t sim;
+    const jiga_pop_def_t *def = jiga_pop_def_for(JIGA_TEST_SP);
+    uint32_t sum = 0;
+
+    CHECK(def != NULL && def->cycle_count == 11 && def->final_count == 2 && def->cycles == 3);
+    CHECK(def->stop_cmd2 == 0);
+    for (unsigned i = 0; def != NULL && i < def->cycle_count; i++)
+    {
+        sum += def->cycle[i].hold_u;
+        CHECK(def->cycle[i].check == JIGA_CHK_NONE);
+        CHECK(def->cycle[i].cmd2 == 0);
+    }
+    CHECK(sum == 10100);
+    CHECK(def->final[0].cmd1 == 7 && def->final[0].hold_u == 50 && def->final[0].check == JIGA_CHK_NONE);
+    CHECK(def->final[1].cmd1 == 6 && def->final[1].hold_u == 100 && def->final[1].check == JIGA_CHK_OK);
+    jiga_pop_init(&t, def);
+    CHECK(t.total_limit_ms == (3 * 10100 + 150) * JIGA_MS_PER_U + JIGA_TOTAL_MARGIN_MS);
+
+    /* First request is CMD1 11, CMD2 0, no stop sequence. */
+    jiga_pop_start(&t, 0);
+    jiga_pop_poll(&t, 0, &o);
+    CHECK(o.state == JIGA_RUN_RUNNING && o.req.cmd1 == 11 && o.req.cmd2 == 0 && o.stop_len == 0);
+
+    /* Full pass. */
+    memset(&sim, 0, sizeof(sim));
+    sim.ok = true;
+    sim.answer_every_ms = 5;
+    jiga_pop_init(&t, def);
+    o = run_sim(&t, &sim, 100000);
+    CHECK(o.state == JIGA_RUN_PASS && o.reason == JIGA_FAIL_NONE);
+    check_safe_stop_cmd2(&o, 0);
+
+    /* A stuck encoder never fails the run. */
+    sim.same_enc = true;
+    jiga_pop_init(&t, def);
+    o = run_sim(&t, &sim, 100000);
+    CHECK(o.state == JIGA_RUN_PASS && o.reason == JIGA_FAIL_NONE);
+    check_safe_stop_cmd2(&o, 0);
+
+    /* Final config not OK. */
+    sim.same_enc = false;
+    sim.ok = false;
+    jiga_pop_init(&t, def);
+    o = run_sim(&t, &sim, 100000);
+    CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_CONFIG_NOT_OK);
+    check_safe_stop_cmd2(&o, 0);
+
+    /* No answer. */
+    memset(&sim, 0, sizeof(sim));
+    sim.silent = true;
+    jiga_pop_init(&t, def);
+    o = run_sim(&t, &sim, 100000);
+    CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_NO_RESPONSE);
+    check_safe_stop_cmd2(&o, 0);
+
+    /* Abort. */
+    jiga_pop_init(&t, def);
+    jiga_pop_start(&t, 0);
+    jiga_pop_abort(&t, 10, &o);
+    CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_ABORTED);
+    check_safe_stop_cmd2(&o, 0);
+}
+
 /* ---------------- jiga_models ---------------- */
 
 static void test_models(void)
@@ -462,6 +531,14 @@ static void test_models(void)
     jiga_models_select_ex("AGILITY AXIS V1.3", NULL, false, &s);
     CHECK(s.status == JIGA_SEL_REFUSE_POPUP_UNKNOWN);
 
+    /* SP V1.0-V1.3 select a runnable Pop test, other versions stay refused. */
+    jiga_models_select_ex("AGILITY SP      V1.0", NULL, false, &s);
+    CHECK(s.status == JIGA_SEL_OK && s.test == JIGA_TEST_SP && s.model == JIGA_MODEL_AGILITY_SP);
+    jiga_models_select_ex("AGILITY SP V1.3", NULL, false, &s);
+    CHECK(s.status == JIGA_SEL_OK && s.test == JIGA_TEST_SP);
+    jiga_models_select_ex("AGILITY SP V1.4", NULL, false, &s);
+    CHECK(s.status == JIGA_SEL_REFUSE_POPUP_UNKNOWN);
+
     /* Default wrapper follows the compile-time define. */
     jiga_models_select("TRIFLEX CONNECT v2.34", "12346", &s);
     CHECK(s.status == (JIGA_PRODUTO_CHECK_ENABLED ? JIGA_SEL_REFUSE_MISMATCH : JIGA_SEL_REFUSE_NO_TEST));
@@ -472,6 +549,7 @@ int main(void)
     test_wire();
     test_legero();
     test_hibrida_axis();
+    test_sp();
     test_models();
     printf("%d checks, %d failed\n", s_checks, s_failed);
     return s_failed ? 1 : 0;
