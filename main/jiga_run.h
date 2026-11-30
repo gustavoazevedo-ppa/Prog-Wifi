@@ -1,0 +1,70 @@
+/*
+ * jiga_run: types shared by every jig test stepper (jiga_pop, later jiga_triflex)
+ * and by jiga_link. Pure C, no ESP-IDF dependency.
+ */
+
+#ifndef JIGA_RUN_H
+#define JIGA_RUN_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "jiga_wire.h"
+
+/* Real duration of the jig's wait unit "U". The original firmware counts main
+ * loop turns (~15 per U), so the real value is not known. CALIBRATE ON THE
+ * BENCH (open question J6): the Legero cycle is ~4150 U. */
+#ifndef JIGA_MS_PER_U
+#define JIGA_MS_PER_U 1
+#endif
+
+/* Margin added to the computed total run limit. */
+#define JIGA_TOTAL_MARGIN_MS 10000
+
+typedef enum
+{
+    JIGA_TEST_NONE = 0, /* recognised model with no jig test implemented */
+    JIGA_TEST_LEGERO
+} jiga_test_t;
+
+typedef enum
+{
+    JIGA_RUN_RUNNING = 0,
+    JIGA_RUN_PASS,
+    JIGA_RUN_FAIL
+} jiga_run_t;
+
+typedef enum
+{
+    JIGA_FAIL_NONE = 0,
+    JIGA_FAIL_ENC_STUCK, /* encoder A equals B */
+    JIGA_FAIL_NO_RESPONSE,
+    JIGA_FAIL_CONFIG_NOT_OK,
+    JIGA_FAIL_TOTAL_TIMEOUT,
+    JIGA_FAIL_ABORTED
+} jiga_fail_t;
+
+/* Pop: id unused (0), cmd1 / cmd2 / cmd3 as the jig sends them. */
+typedef struct
+{
+    uint8_t id;
+    uint8_t cmd1;
+    uint8_t cmd2;
+    uint8_t cmd3;
+} jiga_request_t;
+
+typedef struct
+{
+    jiga_run_t state;
+    jiga_fail_t reason;
+    jiga_family_t family;
+    jiga_request_t req; /* request to send while RUNNING */
+    uint8_t stop_len; /* 0 while running, else the length of stop[] */
+    jiga_request_t stop[2]; /* safe-stop sequence, sent in order, on EVERY exit */
+    uint8_t cycle; /* 0-based cycle in progress */
+} jiga_out_t;
+
+/* Short ASCII text for a failure reason. */
+const char *jiga_fail_str(jiga_fail_t reason);
+
+#endif /* JIGA_RUN_H */

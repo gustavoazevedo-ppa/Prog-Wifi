@@ -10,6 +10,7 @@ components/enc28j60/    Vendored, patched Ethernet driver (see enc28j60-vendored
 managed_components/     Downloaded by Component Manager; do not edit
 patches/                Numbered diffs of enc28j60 fixes + PR_DRAFTS.md
 scripts/                build.ps1, idf_env.ps1 (always build through these)
+tests/                  Host unit tests for the pure-C modules (run_host_tests.ps1)
 docs/                   API specs, selector / connect protocols, bridge design, open questions, capture analysis script, hardware PDFs
 cert/                   AWS certificates and keys (secrets)
 build/                  Build output (generated)
@@ -34,7 +35,7 @@ build/                  Build output (generated)
 | `selector_port` | One UART per instance: UART2 plays the selector toward the central (GPIO17 TX, GPIO16 RX), UART1 plays the host toward the real selector (GPIO25 TX, GPIO26 RX) |
 | `selector_bridge` | Queues, bridge task and translator contract (including the panel reply gate, replies reported with the frame's message, and drop events); drop counters and frame tap |
 | `selector_tr_menu` | Translator: Prog menu (project / version, `[ENTER CENTRAL]` / `[RECORD MACRO]` / `[REPLAY MACRO]` entries, Wi-Fi / Ethernet IP and MAC pages) with the reply gate closed, central screens pass through after `[ENTER CENTRAL]`; records macros (`[RECORD MACRO]`), `[REPLAY MACRO]` replays the stored macro (also used by `/iniciar` runs, result reported through `preset_server_macro_run_finish()`); while the menu is transparent, a claim in `preset_server` (`preset_server_selector_claim()`) makes `/iniciar` answer 409 |
-| `jiga_wire`, `jiga_legero`, `jiga_models` | Jig test core (pure C, host tests in `tests/`, run `.\tests\run_host_tests.ps1`): Pop request / response framer, Legero step sequencer (safe-stop on every exit, `JIGA_LEGERO_MS_PER_U` is a placeholder to calibrate), and the pop-up text / produto to model and test tables (`JIGA_PRODUTO_CHECK_ENABLED`, default 0: when 1 a produto that disagrees with the pop-up model refuses the run) |
+| `jiga_wire`, `jiga_run`, `jiga_pop`, `jiga_models` | Jig test core (pure C, host tests in `tests/`, run `.\tests\run_host_tests.ps1`): Pop request / response framer, table-driven Pop step sequencer (Legero today; shared run types in `jiga_run`) (safe-stop on every exit, `JIGA_MS_PER_U` is a placeholder to calibrate), and the pop-up text / produto to model and test tables (`JIGA_PRODUTO_CHECK_ENABLED`, default 0: when 1 a produto that disagrees with the pop-up model refuses the run) |
 | `jiga_link` | High priority task that owns UART2 during a jig run: lockstep requests, suspends the bridge's panel port (`selector_bridge_suspend_central()`) and resumes it after the run. Started by `POST /iniciar` with an empty `caminho`; the pop-up from `selector_tr_menu_popup()` picks the model, an unknown pop-up refuses the run (status 3, message) |
 | `device_info.h` | Device identification constants |
 | `index.html` | Static device-info page, embedded in flash |

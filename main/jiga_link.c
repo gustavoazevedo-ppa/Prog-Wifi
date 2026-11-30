@@ -9,8 +9,9 @@
 #include "driver/uart.h"
 #include "esp_log.h"
 #include "esp_timer.h"
-#include "jiga_legero.h"
+#include "jiga_pop.h"
 #include "jiga_link.h"
+#include "jiga_run.h"
 #include "jiga_wire.h"
 #include "selector_bridge.h"
 
@@ -37,19 +38,60 @@ static uint32_t now_ms(void)
     return (uint32_t)(esp_timer_get_time() / 1000);
 }
 
-static void send_request(uint8_t cmd1, uint8_t cmd2, uint8_t cmd3)
+// Builds the frame of a request for the family of the running test
+static void send_request(jiga_family_t family, const jiga_request_t *r)
 {
-    uint8_t req[JIGA_POP_REQ_LEN];
-    size_t len = jiga_wire_build_request(JIGA_FAMILY_POP, cmd1, cmd2, cmd3, req, sizeof(req));
+    uint8_t req[JIGA_MAX_FRAME];
+    size_t len = 0;
+
+    if (family == JIGA_FAMILY_POP)
+    {
+        len = jiga_wire_build_request(JIGA_FAMILY_POP, r->cmd1, r->cmd2, r->cmd3, req, sizeof(req));
+    }
     if (len > 0)
     {
         uart_write_bytes(JIGA_UART, (const char *)req, len);
     }
 }
 
+// Runner wrapper: one interface over the steppers of each family (Pop today)
+typedef struct
+{
+    jiga_family_t family;
+    jiga_pop_t pop;
+} runner_t;
+
+static bool runner_init(runner_t *r, jiga_test_t test)
+{
+    const jiga_pop_def_t *def = jiga_pop_def_for(test);
+
+    if (def == NULL)
+    {
+        return false;
+    }
+    r->family = JIGA_FAMILY_POP;
+    jiga_pop_init(&r->pop, def);
+    return true;
+}
+
+static void runner_start(runner_t *r, uint32_t now)
+{
+    jiga_pop_start(&r->pop, now);
+}
+
+static void runner_on_response(runner_t *r, const jiga_response_t *resp, uint32_t now)
+{
+    jiga_pop_on_response(&r->pop, resp, now);
+}
+
+static void runner_poll(runner_t *r, uint32_t now, jiga_out_t *out)
+{
+    jiga_pop_poll(&r->pop, now, out);
+}
+
 // Reads what is in the driver and feeds the parser. True when at least one response was accepted
 // (every accepted response is also given to the stepper when t is not NULL).
-static bool read_responses(jiga_parser_t *parser, jiga_legero_t *t)
+static bool read_responses(jiga_parser_t *parser, runner_t *t)
 {
     uint8_t buf[RX_CHUNK];
     bool any = false;
@@ -63,7 +105,7 @@ static bool read_responses(jiga_parser_t *parser, jiga_legero_t *t)
             any = true;
             if (t != NULL)
             {
-                jiga_legero_on_response(t, &resp, now_ms());
+                runner_on_response(t, &resp, now_ms());
             }
         }
     }
@@ -71,7 +113,7 @@ static bool read_responses(jiga_parser_t *parser, jiga_legero_t *t)
 }
 
 // Safe-stop sequence: each request is repeated until a response comes or STOP_WAIT_MS passes
-static void send_stop(const jiga_legero_out_t *out, jiga_parser_t *parser)
+static void send_stop(const jiga_out_t *out, jiga_parser_t *parser)
 {
     for (uint8_t i = 0; i < out->stop_len && i < 2; i++)
     {
@@ -79,19 +121,19 @@ static void send_stop(const jiga_legero_out_t *out, jiga_parser_t *parser)
         uint32_t last = t0;
         bool got = false;
 
-        send_request(out->stop_cmd1[i], out->stop_cmd2, 0);
+        send_request(out->family, &out->stop[i]);
         while (!got && (uint32_t)(now_ms() - t0) < STOP_WAIT_MS)
         {
             got = read_responses(parser, NULL);
             if (!got && (uint32_t)(now_ms() - last) >= RETX_MS)
             {
                 last = now_ms();
-                send_request(out->stop_cmd1[i], out->stop_cmd2, 0);
+                send_request(out->family, &out->stop[i]);
             }
         }
         if (!got)
         {
-            ESP_LOGW(TAG, "No response to stop request %u (CMD1=%u)", (unsigned)i, (unsigned)out->stop_cmd1[i]);
+            ESP_LOGW(TAG, "No response to stop request %u (CMD1=%u)", (unsigned)i, (unsigned)out->stop[i].cmd1);
         }
     }
 }
@@ -99,14 +141,18 @@ static void send_stop(const jiga_legero_out_t *out, jiga_parser_t *parser)
 // Returns true on a pass; reason gets the failure text
 static bool run_test(char *reason, size_t reason_cap)
 {
-    jiga_legero_t t;
-    jiga_legero_out_t out;
+    runner_t t;
+    jiga_out_t out;
     jiga_parser_t parser;
 
-    jiga_wire_parser_init(&parser, JIGA_FAMILY_POP);
-    jiga_legero_init(&t);
+    if (!runner_init(&t, s_test))
+    {
+        snprintf(reason, reason_cap, "no jig test for this model");
+        return false;
+    }
+    jiga_wire_parser_init(&parser, t.family);
     uart_flush_input(JIGA_UART);
-    jiga_legero_start(&t, now_ms());
+    runner_start(&t, now_ms());
 
     uint32_t last_tx = 0;
     bool first = true;
@@ -117,7 +163,7 @@ static bool run_test(char *reason, size_t reason_cap)
         bool resp = read_responses(&parser, &t);
         uint32_t now = now_ms();
 
-        jiga_legero_poll(&t, now, &out);
+        runner_poll(&t, now, &out);
         if (out.state != JIGA_RUN_RUNNING)
         {
             break;
@@ -127,14 +173,14 @@ static bool run_test(char *reason, size_t reason_cap)
         // and the last one is repeated when none comes.
         if (first || resp || (uint32_t)(now - last_tx) >= RETX_MS)
         {
-            if (first || out.cmd1 != sent1 || out.cmd2 != sent2)
+            if (first || out.req.cmd1 != sent1 || out.req.cmd2 != sent2)
             {
-                ESP_LOGI(TAG, "Step: CMD1=%u CMD2=%u cycle %u", (unsigned)out.cmd1, (unsigned)out.cmd2,
+                ESP_LOGI(TAG, "Step: CMD1=%u CMD2=%u cycle %u", (unsigned)out.req.cmd1, (unsigned)out.req.cmd2,
                          (unsigned)out.cycle);
             }
-            send_request(out.cmd1, out.cmd2, out.cmd3);
-            sent1 = out.cmd1;
-            sent2 = out.cmd2;
+            send_request(out.family, &out.req);
+            sent1 = out.req.cmd1;
+            sent2 = out.req.cmd2;
             last_tx = now;
             first = false;
         }
@@ -142,7 +188,7 @@ static bool run_test(char *reason, size_t reason_cap)
 
     bool pass = out.state == JIGA_RUN_PASS;
     ESP_LOGI(TAG, "Run ended: %s%s%s", pass ? "PASS" : "FAIL", pass ? "" : ": ",
-             pass ? "" : jiga_legero_fail_str(out.reason));
+             pass ? "" : jiga_fail_str(out.reason));
     send_stop(&out, &parser); // on every exit, pass or fail
 
     if (pass)
@@ -151,7 +197,7 @@ static bool run_test(char *reason, size_t reason_cap)
     }
     else
     {
-        snprintf(reason, reason_cap, "%s", jiga_legero_fail_str(out.reason));
+        snprintf(reason, reason_cap, "%s", jiga_fail_str(out.reason));
     }
     return pass;
 }
@@ -198,7 +244,7 @@ static void link_task(void *arg)
 
 bool jiga_link_start(jiga_test_t test, jiga_link_done_cb_t done)
 {
-    if (test != JIGA_TEST_LEGERO || s_busy)
+    if (!jiga_link_supports(test) || s_busy)
     {
         return false;
     }
@@ -214,6 +260,11 @@ bool jiga_link_start(jiga_test_t test, jiga_link_done_cb_t done)
     s_busy = true;
     xTaskNotifyGive(s_task);
     return true;
+}
+
+bool jiga_link_supports(jiga_test_t test)
+{
+    return jiga_pop_def_for(test) != NULL;
 }
 
 bool jiga_link_busy(void)

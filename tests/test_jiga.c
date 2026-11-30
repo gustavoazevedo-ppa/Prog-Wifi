@@ -1,9 +1,10 @@
-/* Host unit tests for jiga_wire, jiga_legero and jiga_models. See tests/run_host_tests.ps1. */
+/* Host unit tests for jiga_wire, jiga_pop and jiga_models. See tests/run_host_tests.ps1. */
 
 #include <stdio.h>
 #include <string.h>
 
-#include "jiga_legero.h"
+#include "jiga_pop.h"
+#include "jiga_run.h"
 #include "jiga_models.h"
 #include "jiga_wire.h"
 
@@ -137,7 +138,7 @@ static void test_wire(void)
     }
 }
 
-/* ---------------- jiga_legero ---------------- */
+/* ---------------- jiga_pop (Legero) ---------------- */
 
 static jiga_response_t make_pop(uint8_t enc, bool ok)
 {
@@ -162,76 +163,81 @@ typedef struct
 } sim_t;
 
 /* Runs the sequencer with a simulated product. Returns the final output. */
-static jiga_legero_out_t run_sim(jiga_legero_t *t, sim_t *sim, uint32_t max_ms)
+static jiga_out_t run_sim(jiga_pop_t *t, sim_t *sim, uint32_t max_ms)
 {
-    jiga_legero_out_t out;
+    jiga_out_t out;
     uint32_t now = 0;
     uint32_t last_ans = 0;
     uint8_t enc = 10;
 
-    jiga_legero_start(t, now);
-    jiga_legero_poll(t, now, &out);
+    jiga_pop_start(t, now);
+    jiga_pop_poll(t, now, &out);
     for (; now < max_ms && out.state == JIGA_RUN_RUNNING; now++)
     {
         if (!sim->silent && now - last_ans >= sim->answer_every_ms)
         {
-            if (out.cmd1 == 1 && !sim->same_enc)
+            if (out.req.cmd1 == 1 && !sim->same_enc)
             {
                 enc = (uint8_t)(enc + 3);
             }
             jiga_response_t r = make_pop(enc, sim->ok);
-            jiga_legero_on_response(t, &r, now);
+            jiga_pop_on_response(t, &r, now);
             last_ans = now;
         }
-        jiga_legero_poll(t, now, &out);
+        jiga_pop_poll(t, now, &out);
     }
     return out;
 }
 
-static void check_safe_stop(const jiga_legero_out_t *o)
+static void check_safe_stop(const jiga_out_t *o)
 {
     CHECK(o->stop_len == 2);
-    CHECK(o->stop_cmd1[0] == 2 && o->stop_cmd1[1] == 11 && o->stop_cmd2 == 1);
+    CHECK(o->stop[0].cmd1 == 2 && o->stop[1].cmd1 == 11);
+    CHECK(o->stop[0].cmd2 == 1 && o->stop[1].cmd2 == 1);
 }
 
 static void test_legero(void)
 {
-    jiga_legero_t t;
-    jiga_legero_out_t o;
+    jiga_pop_t t;
+    jiga_out_t o;
     sim_t sim;
+    const jiga_pop_def_t *def = jiga_pop_def_for(JIGA_TEST_LEGERO);
 
-    CHECK(jiga_legero_cycle_step_count == 12);
+    CHECK(def != NULL && def->cycle_count == 12 && def->final_count == 2 && def->cycles == 3);
+    CHECK(jiga_pop_def_for(JIGA_TEST_NONE) == NULL);
     {
         uint32_t sum = 0;
-        for (unsigned i = 0; i < jiga_legero_cycle_step_count; i++)
+        for (unsigned i = 0; i < def->cycle_count; i++)
         {
-            sum += jiga_legero_cycle_steps[i].hold_u;
+            sum += def->cycle[i].hold_u;
         }
-        CHECK(sum == JIGA_LEGERO_U_PER_CYCLE);
+        CHECK(sum == 4150);
+        jiga_pop_init(&t, def);
+        CHECK(t.total_limit_ms == (3 * 4150 + 150) * JIGA_MS_PER_U + JIGA_TOTAL_MARGIN_MS);
     }
 
     /* Full pass. */
     memset(&sim, 0, sizeof(sim));
     sim.ok = true;
     sim.answer_every_ms = 5;
-    jiga_legero_init(&t);
+    jiga_pop_init(&t, jiga_pop_def_for(JIGA_TEST_LEGERO));
     o = run_sim(&t, &sim, 60000);
     CHECK(o.state == JIGA_RUN_PASS);
     CHECK(o.reason == JIGA_FAIL_NONE);
     check_safe_stop(&o);
 
     /* Running output has no stop sequence and carries the command. */
-    jiga_legero_init(&t);
-    jiga_legero_start(&t, 0);
-    jiga_legero_poll(&t, 0, &o);
-    CHECK(o.state == JIGA_RUN_RUNNING && o.cmd1 == 6 && o.cmd2 == 1 && o.stop_len == 0);
+    jiga_pop_init(&t, jiga_pop_def_for(JIGA_TEST_LEGERO));
+    jiga_pop_start(&t, 0);
+    jiga_pop_poll(&t, 0, &o);
+    CHECK(o.state == JIGA_RUN_RUNNING && o.req.cmd1 == 6 && o.req.cmd2 == 1 && o.stop_len == 0);
 
     /* Encoder A equals B. */
     memset(&sim, 0, sizeof(sim));
     sim.ok = true;
     sim.same_enc = true;
     sim.answer_every_ms = 5;
-    jiga_legero_init(&t);
+    jiga_pop_init(&t, jiga_pop_def_for(JIGA_TEST_LEGERO));
     o = run_sim(&t, &sim, 60000);
     CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_ENC_STUCK);
     check_safe_stop(&o);
@@ -240,7 +246,7 @@ static void test_legero(void)
     memset(&sim, 0, sizeof(sim));
     sim.ok = false;
     sim.answer_every_ms = 5;
-    jiga_legero_init(&t);
+    jiga_pop_init(&t, jiga_pop_def_for(JIGA_TEST_LEGERO));
     o = run_sim(&t, &sim, 60000);
     CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_CONFIG_NOT_OK);
     check_safe_stop(&o);
@@ -248,7 +254,7 @@ static void test_legero(void)
     /* Response timeout, no answer at all. */
     memset(&sim, 0, sizeof(sim));
     sim.silent = true;
-    jiga_legero_init(&t);
+    jiga_pop_init(&t, jiga_pop_def_for(JIGA_TEST_LEGERO));
     o = run_sim(&t, &sim, 60000);
     CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_NO_RESPONSE);
     check_safe_stop(&o);
@@ -257,25 +263,25 @@ static void test_legero(void)
     memset(&sim, 0, sizeof(sim));
     sim.ok = true;
     sim.answer_every_ms = 5;
-    jiga_legero_init(&t);
+    jiga_pop_init(&t, jiga_pop_def_for(JIGA_TEST_LEGERO));
     t.total_limit_ms = 3000;
     o = run_sim(&t, &sim, 60000);
     CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_TOTAL_TIMEOUT);
     check_safe_stop(&o);
 
     /* Abort while running, and abort after the end keeps the result. */
-    jiga_legero_init(&t);
-    jiga_legero_start(&t, 0);
-    jiga_legero_abort(&t, 10, &o);
+    jiga_pop_init(&t, jiga_pop_def_for(JIGA_TEST_LEGERO));
+    jiga_pop_start(&t, 0);
+    jiga_pop_abort(&t, 10, &o);
     CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_ABORTED);
     check_safe_stop(&o);
 
     memset(&sim, 0, sizeof(sim));
     sim.ok = true;
     sim.answer_every_ms = 5;
-    jiga_legero_init(&t);
+    jiga_pop_init(&t, jiga_pop_def_for(JIGA_TEST_LEGERO));
     o = run_sim(&t, &sim, 60000);
-    jiga_legero_abort(&t, 99999, &o);
+    jiga_pop_abort(&t, 99999, &o);
     CHECK(o.state == JIGA_RUN_PASS);
     check_safe_stop(&o);
 }

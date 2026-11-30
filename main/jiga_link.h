@@ -1,11 +1,11 @@
 /*
- * Jig link: runs a jig test (jiga_legero stepper) on the central UART (UART2, GPIO17 TX / GPIO16 RX,
+ * Jig link: runs a jig test (stepper) on the central UART (UART2, GPIO17 TX / GPIO16 RX,
  * 9600 8N1) in a high priority task of its own.
  *
  * While a run lasts the task owns the line. The selector bridge's panel port is suspended
  * (selector_bridge_suspend_central()), so the bridge forwards nothing and replies nothing. The dialog is
  * lockstep: one request per valid response, the last request is repeated when none arrives, no gaps.
- * The test logic (jiga_legero) is only a stepper called from the same loop, so it never blocks the link.
+ * The test logic (jiga_pop) is only a stepper called from the same loop, so it never blocks the link.
  * On every exit the safe-stop sequence of the stepper is sent. After the run the Prog goes mute, the
  * bridge resumes and the central goes back to the selector dialect by its own timeout.
  *
@@ -22,7 +22,10 @@
 // passed; reason = short ASCII text for a failure (empty on a pass).
 typedef void (*jiga_link_done_cb_t)(bool pass, const char *reason);
 
-// Starts one run (only JIGA_TEST_LEGERO exists). Never blocks: false when a run is already going, the test is
+// True when a jig test exists for this test id.
+bool jiga_link_supports(jiga_test_t test);
+
+// Starts one run (only tests accepted by jiga_link_supports()). Never blocks: false when a run is already going, the test is
 // not implemented, or the task could not be created. done is called exactly once per accepted run.
 bool jiga_link_start(jiga_test_t test, jiga_link_done_cb_t done);
 

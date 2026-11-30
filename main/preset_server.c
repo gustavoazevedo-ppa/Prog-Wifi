@@ -1238,7 +1238,7 @@ static void run_job(job_t *job)
             {
                 refuse = sel.msg[0] != '\0' ? sel.msg : "jig test refused";
             }
-            else if (sel.test != JIGA_TEST_LEGERO)
+            else if (!jiga_link_supports(sel.test))
             {
                 refuse = "no jig test for this model";
             }

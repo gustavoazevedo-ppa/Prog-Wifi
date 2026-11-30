@@ -15,6 +15,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "jiga_run.h"
 #include "jiga_wire.h"
 
 /* 1 = enforce the produto vs pop-up model check. The code is compiled in
@@ -34,12 +35,6 @@ typedef enum
     JIGA_MODEL_CONNECT,
     JIGA_MODEL_FACILITY
 } jiga_model_t;
-
-typedef enum
-{
-    JIGA_TEST_NONE = 0, /* recognised model with no jig test implemented */
-    JIGA_TEST_LEGERO
-} jiga_test_t;
 
 typedef enum
 {
