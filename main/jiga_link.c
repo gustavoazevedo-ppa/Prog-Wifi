@@ -149,15 +149,22 @@ static bool read_responses(jiga_parser_t *parser, runner_t *t)
     return any;
 }
 
-// Safe-stop sequence: each request is repeated until a response comes or STOP_WAIT_MS passes
+// Safe-stop sequence: each request is repeated every RETX_MS until a response comes or STOP_WAIT_MS
+// passes. A response only confirms a stop request when it arrives after that request was written, so
+// the driver input and the parser are cleared first (the reply to the last run request, or to the
+// previous stop request, may still be buffered). A Triflex stop is a single request.
 static void send_stop(const jiga_out_t *out, jiga_parser_t *parser)
 {
     for (uint8_t i = 0; i < out->stop_len && i < 2; i++)
     {
-        uint32_t t0 = now_ms();
-        uint32_t last = t0;
+        uint32_t t0;
+        uint32_t last;
         bool got = false;
 
+        uart_flush_input(JIGA_UART);
+        jiga_wire_parser_reset(parser);
+        t0 = now_ms();
+        last = t0;
         send_request(out->family, &out->stop[i]);
         while (!got && (uint32_t)(now_ms() - t0) < STOP_WAIT_MS)
         {
