@@ -1,5 +1,5 @@
 /*
- * jiga_run: types shared by every jig test stepper (jiga_pop, later jiga_triflex)
+ * jiga_run: types shared by every jig test stepper (jiga_pop, jiga_triflex)
  * and by jiga_link. Pure C, no ESP-IDF dependency.
  */
 
@@ -27,7 +27,10 @@ typedef enum
     JIGA_TEST_LEGERO,
     JIGA_TEST_HIBRIDA_AXIS, /* Agility Hibrida V1.4-V1.7 and Axis V1.0-V1.2 */
     JIGA_TEST_SP, /* Agility SP V1.0-V1.3, no encoder check */
-    JIGA_TEST_STUB /* Agility Cancela V1.3-V1.6: recognised, test undefined, never run */
+    JIGA_TEST_STUB, /* Agility Cancela V1.3-V1.6: recognised, test undefined, never run */
+    JIGA_TEST_FULL_RANGE, /* Triflex Full Range: id 'C', command set 10 */
+    JIGA_TEST_CONNECT, /* Triflex Connect: id 'C', set 20 (not selectable yet) */
+    JIGA_TEST_FACILITY /* Triflex Facility / Facility Axis: id 'L', set 20 (not selectable yet) */
 } jiga_test_t;
 
 typedef enum
@@ -44,10 +47,13 @@ typedef enum
     JIGA_FAIL_NO_RESPONSE,
     JIGA_FAIL_CONFIG_NOT_OK,
     JIGA_FAIL_TOTAL_TIMEOUT,
-    JIGA_FAIL_ABORTED
+    JIGA_FAIL_ABORTED,
+    JIGA_FAIL_ENC_NO_PULSE, /* motor commanded but the encoder did not change for 5 s */
+    JIGA_FAIL_WINDOW_TIMEOUT /* encoder did not reach the expected position window in time */
 } jiga_fail_t;
 
-/* Pop: id unused (0), cmd1 / cmd2 / cmd3 as the jig sends them. */
+/* Pop: id unused (0), cmd1 / cmd2 / cmd3 as the jig sends them.
+ * Triflex: id = 'C' or 'L', cmd1 = CmdJiga, cmd2 / cmd3 unused. */
 typedef struct
 {
     uint8_t id;

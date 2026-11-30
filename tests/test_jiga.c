@@ -1,9 +1,10 @@
-/* Host unit tests for jiga_wire, jiga_pop and jiga_models. See tests/run_host_tests.ps1. */
+/* Host unit tests for jiga_wire, jiga_pop, jiga_triflex and jiga_models. See tests/run_host_tests.ps1. */
 
 #include <stdio.h>
 #include <string.h>
 
 #include "jiga_pop.h"
+#include "jiga_triflex.h"
 #include "jiga_run.h"
 #include "jiga_models.h"
 #include "jiga_wire.h"
@@ -567,6 +568,261 @@ static void test_sp(void)
     check_safe_stop_cmd2(&o, 0);
 }
 
+/* ---------------- jiga_triflex (Full Range) ---------------- */
+
+/* Simulated product: position in counts driven by the received command. Side A reports the
+ * position, side B reports 65536 - position. Home is 30. Rates are chosen so that at the end
+ * of each 254 ms row the position is START 70, STOP 800, RETURN 560, END 30 (set 10). */
+typedef struct
+{
+    double pos;
+    bool side_b;
+    bool silent; /* never answers */
+    bool freeze; /* encoder stays at home whatever the command */
+    bool wiggle; /* encoder toggles by one count on every response, never reaches a window */
+    double scale; /* speed factor, 1.0 = nominal */
+    uint32_t flip_at_ms; /* 0 = never; at this time (since start) the side flips */
+    uint32_t resp_count;
+} tf_sim_t;
+
+typedef struct
+{
+    jiga_run_t state;
+    jiga_fail_t reason;
+    jiga_out_t out;
+    uint32_t end_ms;
+    uint32_t first_motor_ms; /* first request with a motor bit, 0 when none */
+    uint32_t first_resp_ms;
+    bool bad_cmd; /* a request outside the set, or with the wrong id */
+    bool stop_ok;
+} tf_result_t;
+
+static bool tf_cmd_valid(uint8_t cmd)
+{
+    return cmd == 0x00 || cmd == 0x04 || cmd == 0x14 || cmd == 0x08 || cmd == 0x18;
+}
+
+static double tf_rate(uint8_t cmd)
+{
+    switch (cmd)
+    {
+    case 0x04:
+        return 40.0 / 254.0;
+    case 0x14:
+        return 730.0 / 254.0;
+    case 0x08:
+        return -240.0 / 254.0;
+    case 0x18:
+        return -530.0 / 254.0;
+    default:
+        return 0.0;
+    }
+}
+
+/* Runs the stepper against the sim in 1 ms ticks; the product answers every 10 ms. */
+static void tf_run(tf_sim_t *sim, jiga_triflex_t *t, uint32_t max_ms, uint32_t abort_at_ms, tf_result_t *res)
+{
+    jiga_parser_t p;
+    jiga_response_t resp;
+    uint8_t buf[JIGA_MAX_FRAME];
+    uint32_t t0 = 1000;
+    uint32_t now;
+    uint8_t cmd = 0;
+
+    memset(res, 0, sizeof(*res));
+    jiga_wire_parser_init(&p, JIGA_FAMILY_TRIFLEX);
+    jiga_triflex_start(t, t0);
+    for (now = t0 + 1; now <= t0 + max_ms; now++)
+    {
+        jiga_out_t out;
+
+        sim->pos += tf_rate(cmd) * sim->scale;
+        if (sim->pos < 30.0)
+        {
+            sim->pos = 30.0;
+        }
+        if (sim->flip_at_ms != 0 && now - t0 == sim->flip_at_ms)
+        {
+            sim->side_b = !sim->side_b;
+        }
+        if (!sim->silent && (now - t0) % 10 == 0)
+        {
+            uint16_t enc = (uint16_t)(sim->freeze ? 30.0 : sim->pos);
+            size_t n;
+
+            if (sim->wiggle)
+            {
+                enc = (uint16_t)(30 + (sim->resp_count & 1));
+            }
+            sim->resp_count++;
+            if (sim->side_b)
+            {
+                enc = (uint16_t)(65536 - enc);
+            }
+            n = tf_resp(buf, 17, 'C', enc);
+            for (size_t i = 0; i < n; i++)
+            {
+                if (jiga_wire_parser_feed(&p, buf[i], &resp))
+                {
+                    if (res->first_resp_ms == 0)
+                    {
+                        res->first_resp_ms = now;
+                    }
+                    jiga_triflex_on_response(t, &resp, now);
+                }
+            }
+        }
+        if (abort_at_ms != 0 && now - t0 == abort_at_ms)
+        {
+            jiga_triflex_abort(t, now, &out);
+        }
+        else
+        {
+            jiga_triflex_poll(t, now, &out);
+        }
+        res->out = out;
+        if (out.state != JIGA_RUN_RUNNING)
+        {
+            break;
+        }
+        cmd = out.req.cmd1;
+        if (out.req.id != 'C' || !tf_cmd_valid(cmd))
+        {
+            res->bad_cmd = true;
+        }
+        if (cmd != 0 && res->first_motor_ms == 0)
+        {
+            res->first_motor_ms = now;
+        }
+    }
+    res->state = res->out.state;
+    res->reason = res->out.reason;
+    res->end_ms = now - t0;
+    res->stop_ok = res->out.state != JIGA_RUN_RUNNING && res->out.stop_len == 1 &&
+                   res->out.stop[0].id == 'C' && res->out.stop[0].cmd1 == 0 && res->out.family == JIGA_FAMILY_TRIFLEX;
+}
+
+static void tf_sim_init(tf_sim_t *sim, bool side_b)
+{
+    memset(sim, 0, sizeof(*sim));
+    sim->pos = 30.0;
+    sim->side_b = side_b;
+    sim->scale = 1.0;
+}
+
+static void test_triflex(void)
+{
+    const jiga_triflex_def_t *def = jiga_triflex_def_for(JIGA_TEST_FULL_RANGE);
+    jiga_triflex_t t;
+    tf_sim_t sim;
+    tf_result_t res;
+
+    CHECK(def != NULL && def->id == 'C' && def->count == 7 && def->cycles == 3);
+    CHECK(jiga_triflex_def_for(JIGA_TEST_LEGERO) == NULL);
+    CHECK(jiga_triflex_def_for(JIGA_TEST_STUB) == NULL);
+    CHECK(jiga_triflex_def_for(JIGA_TEST_NONE) == NULL);
+    /* Connect and Facility tables exist but are not selectable yet. */
+    CHECK(jiga_triflex_def_for(JIGA_TEST_CONNECT) == NULL);
+    CHECK(jiga_triflex_def_for(JIGA_TEST_FACILITY) == NULL);
+    CHECK(jiga_pop_def_for(JIGA_TEST_FULL_RANGE) == NULL);
+
+    /* Pass on side A and on side B. */
+    for (int side = 0; side < 2; side++)
+    {
+        tf_sim_init(&sim, side == 1);
+        jiga_triflex_init(&t, def);
+        tf_run(&sim, &t, 60000, 0, &res);
+        CHECK(res.state == JIGA_RUN_PASS && res.reason == JIGA_FAIL_NONE);
+        CHECK(res.stop_ok);
+        CHECK(!res.bad_cmd);
+        CHECK(res.out.cycle == 3);
+        /* No motor bit before the ready time after the first response. */
+        CHECK(res.first_resp_ms != 0 && res.first_motor_ms >= res.first_resp_ms + JIGA_TRIFLEX_READY_MS);
+        /* 3 cycles of 7 rows of 254 ms plus the ready phase: a plausible duration. */
+        CHECK(res.end_ms >= JIGA_TRIFLEX_READY_MS + 3 * 7 * 254 && res.end_ms < JIGA_TRIFLEX_READY_MS + 3 * 7 * 300);
+    }
+
+    /* Encoder frozen with the motor commanded: watchdog after 5 s. */
+    tf_sim_init(&sim, false);
+    sim.freeze = true;
+    jiga_triflex_init(&t, def);
+    tf_run(&sim, &t, 60000, 0, &res);
+    CHECK(res.state == JIGA_RUN_FAIL && res.reason == JIGA_FAIL_ENC_NO_PULSE && res.stop_ok);
+    CHECK(res.end_ms >= JIGA_TRIFLEX_READY_MS + JIGA_TRIFLEX_ENC_STALL_MS &&
+          res.end_ms < JIGA_TRIFLEX_READY_MS + JIGA_TRIFLEX_ENC_STALL_MS + 500);
+
+    /* Encoder changes but never reaches the START window. */
+    tf_sim_init(&sim, false);
+    sim.wiggle = true;
+    jiga_triflex_init(&t, def);
+    tf_run(&sim, &t, 60000, 0, &res);
+    CHECK(res.state == JIGA_RUN_FAIL && res.reason == JIGA_FAIL_WINDOW_TIMEOUT && res.stop_ok);
+    CHECK(res.end_ms >= JIGA_TRIFLEX_READY_MS + JIGA_TRIFLEX_HOLD_U + JIGA_TRIFLEX_WINDOW_TIMEOUT_MS);
+    CHECK(res.end_ms < JIGA_TRIFLEX_READY_MS + JIGA_TRIFLEX_HOLD_U + JIGA_TRIFLEX_WINDOW_TIMEOUT_MS + 500);
+
+    /* The side flips after START was marked on the other side: STOP does not accept it. */
+    tf_sim_init(&sim, false);
+    sim.flip_at_ms = JIGA_TRIFLEX_READY_MS + 300;
+    jiga_triflex_init(&t, def);
+    tf_run(&sim, &t, 60000, 0, &res);
+    CHECK(res.state == JIGA_RUN_FAIL && res.stop_ok);
+
+    /* Silent product: no response. */
+    tf_sim_init(&sim, false);
+    sim.silent = true;
+    jiga_triflex_init(&t, def);
+    tf_run(&sim, &t, 60000, 0, &res);
+    CHECK(res.state == JIGA_RUN_FAIL && res.reason == JIGA_FAIL_NO_RESPONSE && res.stop_ok);
+    CHECK(res.end_ms >= JIGA_TRIFLEX_RESP_TIMEOUT_MS && res.end_ms < JIGA_TRIFLEX_RESP_TIMEOUT_MS + 50);
+    CHECK(res.first_motor_ms == 0);
+
+    /* Abort mid-run, in the ready phase and in a row. */
+    tf_sim_init(&sim, false);
+    jiga_triflex_init(&t, def);
+    tf_run(&sim, &t, 60000, 1000, &res);
+    CHECK(res.state == JIGA_RUN_FAIL && res.reason == JIGA_FAIL_ABORTED && res.stop_ok && res.first_motor_ms == 0);
+    tf_sim_init(&sim, true);
+    jiga_triflex_init(&t, def);
+    tf_run(&sim, &t, 60000, 3000, &res);
+    CHECK(res.state == JIGA_RUN_FAIL && res.reason == JIGA_FAIL_ABORTED && res.stop_ok && res.first_motor_ms != 0);
+
+    /* Total limit override. */
+    tf_sim_init(&sim, false);
+    jiga_triflex_init(&t, def);
+    t.total_limit_ms = 3000;
+    tf_run(&sim, &t, 60000, 0, &res);
+    CHECK(res.state == JIGA_RUN_FAIL && res.reason == JIGA_FAIL_TOTAL_TIMEOUT && res.stop_ok);
+    CHECK(res.end_ms >= 3000 && res.end_ms < 3050);
+
+    /* Computed total limit is above the nominal duration and finite. */
+    jiga_triflex_init(&t, def);
+    CHECK(t.total_limit_ms > JIGA_TRIFLEX_READY_MS + 3 * 7 * 254 + JIGA_TOTAL_MARGIN_MS);
+
+    /* Restart after a run resets the state but keeps overrides. */
+    tf_sim_init(&sim, false);
+    jiga_triflex_init(&t, def);
+    t.resp_timeout_ms = 500;
+    tf_run(&sim, &t, 60000, 0, &res);
+    CHECK(res.state == JIGA_RUN_PASS && t.resp_timeout_ms == 500);
+
+    /* Responses of another family are ignored, and none are taken after the end. */
+    {
+        jiga_response_t bad;
+        jiga_out_t out;
+
+        memset(&bad, 0, sizeof(bad));
+        bad.family = JIGA_FAMILY_POP;
+        jiga_triflex_init(&t, def);
+        jiga_triflex_start(&t, 0);
+        jiga_triflex_on_response(&t, &bad, 10);
+        CHECK(!t.ready_seen);
+        jiga_triflex_poll(&t, 5000, &out);
+        CHECK(out.state == JIGA_RUN_FAIL && out.reason == JIGA_FAIL_NO_RESPONSE);
+        CHECK(out.stop_len == 1 && out.stop[0].cmd1 == 0);
+    }
+    CHECK(jiga_fail_str(JIGA_FAIL_ENC_NO_PULSE)[0] != '\0');
+    CHECK(strcmp(jiga_fail_str(JIGA_FAIL_WINDOW_TIMEOUT), "encoder did not reach the expected position window in time") == 0);
+}
 /* ---------------- jiga_models ---------------- */
 
 static void test_models(void)
@@ -670,6 +926,13 @@ static void test_models(void)
     CHECK(jiga_models_from_popup("AGILITY CANCELA V1.") == JIGA_MODEL_CANCELA_V1); /* truncated */
     /* The stub has no stepper, so jiga_link_supports() is false and no run starts. */
     CHECK(jiga_pop_def_for(JIGA_TEST_STUB) == NULL);
+    /* Full Range selects the Triflex test and is runnable; Connect and Facility still are not. */
+    jiga_models_select_ex("TRIFLEX FULL RANGE V3.14", NULL, false, &s);
+    CHECK(s.status == JIGA_SEL_OK && s.test == JIGA_TEST_FULL_RANGE);
+    CHECK(s.model == JIGA_MODEL_FULL_RANGE && s.family == JIGA_FAMILY_TRIFLEX);
+    CHECK(jiga_triflex_def_for(s.test) != NULL);
+    jiga_models_select_ex("TRIFLEX FACILITY V1.0", NULL, false, &s);
+    CHECK(s.status == JIGA_SEL_REFUSE_NO_TEST && s.test == JIGA_TEST_NONE);
     /* Default wrapper follows the compile-time define. */
     jiga_models_select("TRIFLEX CONNECT v2.34", "12346", &s);
     CHECK(s.status == (JIGA_PRODUTO_CHECK_ENABLED ? JIGA_SEL_REFUSE_MISMATCH : JIGA_SEL_REFUSE_NO_TEST));
@@ -682,6 +945,7 @@ int main(void)
     test_legero();
     test_hibrida_axis();
     test_sp();
+    test_triflex();
     test_models();
     printf("%d checks, %d failed\n", s_checks, s_failed);
     return s_failed ? 1 : 0;

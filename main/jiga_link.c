@@ -12,6 +12,7 @@
 #include "jiga_pop.h"
 #include "jiga_link.h"
 #include "jiga_run.h"
+#include "jiga_triflex.h"
 #include "jiga_wire.h"
 #include "selector_bridge.h"
 
@@ -48,45 +49,81 @@ static void send_request(jiga_family_t family, const jiga_request_t *r)
     {
         len = jiga_wire_build_request(JIGA_FAMILY_POP, r->cmd1, r->cmd2, r->cmd3, req, sizeof(req));
     }
+    else if (family == JIGA_FAMILY_TRIFLEX)
+    {
+        len = jiga_wire_build_triflex_request(r->id, r->cmd1, req, sizeof(req));
+    }
     if (len > 0)
     {
         uart_write_bytes(JIGA_UART, (const char *)req, len);
     }
 }
 
-// Runner wrapper: one interface over the steppers of each family (Pop today)
+// Runner wrapper: one interface over the steppers of each family (Pop, Triflex)
 typedef struct
 {
     jiga_family_t family;
-    jiga_pop_t pop;
+    union
+    {
+        jiga_pop_t pop;
+        jiga_triflex_t triflex;
+    } u;
 } runner_t;
 
 static bool runner_init(runner_t *r, jiga_test_t test)
 {
-    const jiga_pop_def_t *def = jiga_pop_def_for(test);
+    const jiga_pop_def_t *pop_def = jiga_pop_def_for(test);
+    const jiga_triflex_def_t *tf_def = jiga_triflex_def_for(test);
 
-    if (def == NULL)
+    if (pop_def != NULL)
     {
-        return false;
+        r->family = JIGA_FAMILY_POP;
+        jiga_pop_init(&r->u.pop, pop_def);
+        return true;
     }
-    r->family = JIGA_FAMILY_POP;
-    jiga_pop_init(&r->pop, def);
-    return true;
+    if (tf_def != NULL)
+    {
+        r->family = JIGA_FAMILY_TRIFLEX;
+        jiga_triflex_init(&r->u.triflex, tf_def);
+        return true;
+    }
+    return false;
 }
 
 static void runner_start(runner_t *r, uint32_t now)
 {
-    jiga_pop_start(&r->pop, now);
+    if (r->family == JIGA_FAMILY_TRIFLEX)
+    {
+        jiga_triflex_start(&r->u.triflex, now);
+    }
+    else
+    {
+        jiga_pop_start(&r->u.pop, now);
+    }
 }
 
 static void runner_on_response(runner_t *r, const jiga_response_t *resp, uint32_t now)
 {
-    jiga_pop_on_response(&r->pop, resp, now);
+    if (r->family == JIGA_FAMILY_TRIFLEX)
+    {
+        jiga_triflex_on_response(&r->u.triflex, resp, now);
+    }
+    else
+    {
+        jiga_pop_on_response(&r->u.pop, resp, now);
+    }
 }
 
 static void runner_poll(runner_t *r, uint32_t now, jiga_out_t *out)
 {
-    jiga_pop_poll(&r->pop, now, out);
+    if (r->family == JIGA_FAMILY_TRIFLEX)
+    {
+        jiga_triflex_poll(&r->u.triflex, now, out);
+    }
+    else
+    {
+        jiga_pop_poll(&r->u.pop, now, out);
+    }
 }
 
 // Reads what is in the driver and feeds the parser. True when at least one response was accepted
@@ -175,8 +212,8 @@ static bool run_test(char *reason, size_t reason_cap)
         {
             if (first || out.req.cmd1 != sent1 || out.req.cmd2 != sent2)
             {
-                ESP_LOGI(TAG, "Step: CMD1=%u CMD2=%u cycle %u", (unsigned)out.req.cmd1, (unsigned)out.req.cmd2,
-                         (unsigned)out.cycle);
+                ESP_LOGI(TAG, "Step: ID=%u CMD1=%u CMD2=%u cycle %u", (unsigned)out.req.id, (unsigned)out.req.cmd1,
+                         (unsigned)out.req.cmd2, (unsigned)out.cycle);
             }
             send_request(out.family, &out.req);
             sent1 = out.req.cmd1;
@@ -264,7 +301,7 @@ bool jiga_link_start(jiga_test_t test, jiga_link_done_cb_t done)
 
 bool jiga_link_supports(jiga_test_t test)
 {
-    return jiga_pop_def_for(test) != NULL;
+    return jiga_pop_def_for(test) != NULL || jiga_triflex_def_for(test) != NULL;
 }
 
 bool jiga_link_busy(void)

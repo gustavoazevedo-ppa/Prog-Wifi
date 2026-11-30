@@ -18,6 +18,10 @@ const char *jiga_fail_str(jiga_fail_t reason)
         return "total run time limit exceeded";
     case JIGA_FAIL_ABORTED:
         return "aborted";
+    case JIGA_FAIL_ENC_NO_PULSE:
+        return "motor commanded but the encoder did not change for 5 s";
+    case JIGA_FAIL_WINDOW_TIMEOUT:
+        return "encoder did not reach the expected position window in time";
     default:
         return "unknown";
     }

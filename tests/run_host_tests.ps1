@@ -16,7 +16,7 @@ $out = Join-Path $root 'build\host_tests'
 New-Item -ItemType Directory -Force $out | Out-Null
 
 $env:PYTHONPATH = $zig
-$srcs = @('tests\test_jiga.c', 'main\jiga_wire.c', 'main\jiga_run.c', 'main\jiga_pop.c', 'main\jiga_models.c') | ForEach-Object { Join-Path $root $_ }
+$srcs = @('tests\test_jiga.c', 'main\jiga_wire.c', 'main\jiga_run.c', 'main\jiga_pop.c', 'main\jiga_triflex.c', 'main\jiga_models.c') | ForEach-Object { Join-Path $root $_ }
 $fail = 0
 foreach ($check in 0, 1)
 {
