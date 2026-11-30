@@ -4,8 +4,8 @@
  * Pure C, no ESP-IDF dependency.
  *
  * A test is a jiga_triflex_def_t (request id 'C' or 'L', one table of rows).
- * Full Range is the only one selectable today; the set 20 table (Connect,
- * Facility) exists but is not returned by jiga_triflex_def_for() yet.
+ * Full Range (set 10) and Connect (set 20) are selectable today; the Facility
+ * table exists but is not returned by jiga_triflex_def_for() yet.
  *
  * Flow: a ready phase (CmdJiga 0 until JIGA_TRIFLEX_READY_MS after the first
  * response, no motor bit before that), then cycles of rows. A row is sent from

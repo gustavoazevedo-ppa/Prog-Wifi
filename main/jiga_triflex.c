@@ -26,7 +26,12 @@ static const jiga_tf_step_t s_set10[] = {
 /*
  * Rows of set 20 (Connect, Facility, Facility Axis). The sets mirror each
  * other, so the HIGHsp bit is the reverse direction here. The original watchdog
- * does not count it as motor, the Prog does. Not selectable yet (J12, J13).
+ * does not count it as motor, the Prog does.
+ *
+ * Connect uses this set with id 'C' (J12). The original picks the set by the
+ * banner and, on its probe path, uses set 10; its comment says the Connect then
+ * stops answering when HIGHsp turns on. The Prog selects by pop-up, so the
+ * banner path applies. Bench unverified. Facility is not selectable yet (J13).
  */
 static const jiga_tf_step_t s_set20[] = {
     { CMD_FWR,                true,  JIGA_GUARD_START  },
@@ -60,7 +65,7 @@ typedef struct
 
 static const test_row_t s_tests[] = {
     { JIGA_TEST_FULL_RANGE, &s_full_range_def, true  },
-    { JIGA_TEST_CONNECT,    &s_connect_def,    false },
+    { JIGA_TEST_CONNECT,    &s_connect_def,    true  },
     { JIGA_TEST_FACILITY,   &s_facility_def,   false },
 };
 

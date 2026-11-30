@@ -29,7 +29,7 @@ typedef enum
     JIGA_TEST_SP, /* Agility SP V1.0-V1.3, no encoder check */
     JIGA_TEST_STUB, /* Agility Cancela V1.3-V1.6: recognised, test undefined, never run */
     JIGA_TEST_FULL_RANGE, /* Triflex Full Range: id 'C', command set 10 */
-    JIGA_TEST_CONNECT, /* Triflex Connect: id 'C', set 20 (not selectable yet) */
+    JIGA_TEST_CONNECT, /* Triflex Connect: id 'C', set 20 (banner path, J12) */
     JIGA_TEST_FACILITY /* Triflex Facility / Facility Axis: id 'L', set 20 (not selectable yet) */
 } jiga_test_t;
 
