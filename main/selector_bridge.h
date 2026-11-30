@@ -61,6 +61,12 @@ void selector_bridge_set_reply_gate(bool open);
 // reply gate and off when it ends). Only call it from the translator callbacks.
 void selector_bridge_set_drop_events(bool on);
 
+// Hands UART2 (the central side) to another task (suspend = true) or takes it back (false). While
+// suspended the panel port reads nothing and replies nothing; the UART driver stays installed. Waits
+// up to wait_ms for the port to confirm. False: not confirmed (or the bridge is not running). Call it
+// from a normal task, not from the translator callbacks. Used by the jig link (jiga_link.h).
+bool selector_bridge_suspend_central(bool suspend, uint32_t wait_ms);
+
 // Milliseconds since boot (wraps at 2^32, compare with subtraction).
 uint32_t selector_bridge_now_ms(void);
 

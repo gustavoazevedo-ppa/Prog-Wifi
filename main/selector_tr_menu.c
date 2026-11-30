@@ -394,6 +394,40 @@ static void popup_clear(void)
     s_menu.popup_ready = false;
 }
 
+// Copy of the stored pop-up for other tasks (selector_tr_menu_popup()), refreshed every tick
+static portMUX_TYPE s_popup_mux = portMUX_INITIALIZER_UNLOCKED;
+static char s_popup_pub[SELECTOR_MACRO_POPUP_MAX];
+static bool s_popup_pub_valid;
+
+static void popup_publish(void)
+{
+    portENTER_CRITICAL(&s_popup_mux);
+    s_popup_pub_valid = s_menu.popup_valid;
+    if (s_menu.popup_valid)
+    {
+        memcpy(s_popup_pub, s_menu.popup, sizeof(s_popup_pub));
+    }
+    portEXIT_CRITICAL(&s_popup_mux);
+}
+
+bool selector_tr_menu_popup(char *out, size_t cap)
+{
+    bool valid;
+    if (out == NULL || cap == 0)
+    {
+        return false;
+    }
+    portENTER_CRITICAL(&s_popup_mux);
+    valid = s_popup_pub_valid;
+    if (valid)
+    {
+        strncpy(out, s_popup_pub, cap - 1);
+        out[cap - 1] = '\0';
+    }
+    portEXIT_CRITICAL(&s_popup_mux);
+    return valid;
+}
+
 // Called for every screen the central sends, in every state
 static void popup_track(const selector_screen_t *screen)
 {
@@ -887,6 +921,7 @@ static void menu_on_tick(void *ctx, uint32_t now_ms)
         s_menu.run_copy_tries = 0;
     }
     report_service();
+    popup_publish();
 
     if (!s_menu.started)
     {

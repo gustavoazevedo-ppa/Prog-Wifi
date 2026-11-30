@@ -38,6 +38,10 @@ struct selector_port
     volatile bool reply_gate_open;
     // Drop events wanted (a replay is running): written by the bridge task, sampled by the port task
     volatile bool drop_events;
+    // Suspend (jig run owns the UART): written by the caller of selector_port_set_suspended(), read by the
+    // port task. parked is set by the port task once it no longer touches the UART.
+    volatile bool suspend_req;
+    volatile bool parked;
 
     // Host role (faces the real selector)
     selector_screen_t screen;
@@ -237,6 +241,26 @@ void selector_port_set_drop_events(selector_port_t *p, bool on)
     }
 }
 
+bool selector_port_set_suspended(selector_port_t *p, bool suspend, uint32_t wait_ms)
+{
+    if (p == NULL || p->cfg.role != SELECTOR_ROLE_SELECTOR)
+    {
+        return false;
+    }
+    p->suspend_req = suspend;
+    uint32_t waited = 0;
+    while (p->parked != suspend)
+    {
+        if (waited >= wait_ms)
+        {
+            return false;
+        }
+        vTaskDelay(1);
+        waited += portTICK_PERIOD_MS;
+    }
+    return true;
+}
+
 void selector_port_get_stats(const selector_port_t *p, selector_port_stats_t *out)
 {
     *out = p->stats;
@@ -388,6 +412,32 @@ static void panel_task(void *arg)
 
     while (1)
     {
+        if (p->suspend_req)
+        {
+            // Parked: no read, no reply, no event. The UART belongs to the jig link meanwhile.
+            if (!p->parked)
+            {
+                p->parked = true;
+                if (p->link_up)
+                {
+                    port_set_link(p, false);
+                }
+            }
+            vTaskDelay(pdMS_TO_TICKS(PORT_READ_TIMEOUT_MS));
+            continue;
+        }
+        if (p->parked)
+        {
+            // Resume: forget whatever the jig traffic left in the driver and in the framer
+            uint32_t drops[SELECTOR_DROP_REASON_COUNT];
+            memcpy(drops, p->framer.drops, sizeof(drops));
+            uart_flush_input(p->cfg.uart);
+            selector_framer_init(&p->framer, SELECTOR_ID, p->cfg.partial_timeout_ms);
+            memcpy(p->framer.drops, drops, sizeof(drops));
+            p->last_valid_ms = now_ms();
+            p->parked = false;
+        }
+
         int n = uart_read_bytes(p->cfg.uart, &byte, 1, pdMS_TO_TICKS(PORT_READ_TIMEOUT_MS));
         uint32_t now = now_ms();
         bool want_drops = p->drop_events; // sampled before anything of this pass is parsed

@@ -40,6 +40,8 @@
 #include "http_log.h"
 #include "selector_macro.h"
 #include "selector_tr_menu.h"
+#include "jiga_models.h"
+#include "jiga_link.h"
 
 #define TAG "PRESET"
 
@@ -349,6 +351,7 @@ typedef struct
     char cliente[PRESET_FIELD_LEN];
     char estado[PRESET_FIELD_LEN];
     char caminho[PRESET_BASE_LEN];
+    char produto[PRESET_FIELD_LEN]; /* for the jig run's optional produto check */
     /* History bookkeeping: seq is set by the handler, the rest by run_job() */
     uint32_t seq;
     preset_level_t level;
@@ -956,6 +959,28 @@ bool preset_server_macro_run_finish(preset_macro_result_t r)
     return true;
 }
 
+/* Result of a jig run (called by the jiga_link task, after the bridge has the UART back). A message
+ * already in the array (the unlisted-produto note) stays; a failure adds its reason. */
+static void jiga_run_done(bool pass, const char *reason)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    bool handled = s_state.status == ST_RUNNING;
+    if (handled)
+    {
+        if (pass)
+        {
+            s_state.status = ST_OK;
+        }
+        else
+        {
+            s_state.status = ST_ERROR;
+            add_msg(&s_state, "jig test failed: %s", reason != NULL ? reason : "unknown");
+        }
+    }
+    xSemaphoreGive(s_lock);
+    ESP_LOGI(TAG, "Jig run finished: %s%s%s", pass ? "PASS" : "FAIL", pass ? "" : ": ", pass || reason == NULL ? "" : reason);
+}
+
 /* ─── Simulated run ──────────────────────────────────────────────────────── */
 static void sim_run_done_cb(void *arg)
 {
@@ -1046,6 +1071,7 @@ static esp_err_t iniciar_process(httpd_req_t *req, job_t *job, iniciar_tmp_t *tm
     }
 
     get_str_field(root, "produto", tmp->produto, sizeof(tmp->produto));
+    memcpy(job->produto, tmp->produto, sizeof(job->produto));
     get_str_field(root, "cliente", job->cliente, sizeof(job->cliente));
     get_str_field(root, "estado", job->estado, sizeof(job->estado));
     get_str_field(root, "caminho", job->caminho, sizeof(job->caminho));
@@ -1183,7 +1209,54 @@ static void run_job(job_t *job)
         st.status = ST_RUNNING;
         state_commit(&st);
         ESP_LOGI(TAG, "run %.0f: no caminho, test without preset or macro (scratchpad cleared)", st.id_num);
-        xTaskNotify(s_uart_task, 0, eSetValueWithOverwrite);
+
+        /* Jig test: the central's start-screen pop-up chooses the model and the test. Nothing is sent
+         * to the central unless the selection allows a run. */
+        char popup[SELECTOR_MACRO_POPUP_MAX];
+        jiga_selection_t sel;
+        const char *refuse = NULL;
+        if (!selector_tr_menu_popup(popup, sizeof(popup)))
+        {
+            refuse = "central not detected (no start screen)";
+        }
+        else
+        {
+            for (char *c = popup; *c != '\0'; c++)
+            {
+                if (*c == '/')
+                {
+                    *c = ' '; /* the normalized pop-up joins the two LCD rows with '/' */
+                }
+            }
+            jiga_models_select(popup, job->produto, &sel);
+            if (sel.status == JIGA_SEL_NOTE_UNLISTED)
+            {
+                add_msg(&st, "%s", sel.msg); /* a note, not an error */
+                ESP_LOGW(TAG, "run %.0f: %s", st.id_num, sel.msg);
+            }
+            else if (sel.status != JIGA_SEL_OK)
+            {
+                refuse = sel.msg[0] != '\0' ? sel.msg : "jig test refused";
+            }
+            else if (sel.test != JIGA_TEST_LEGERO)
+            {
+                refuse = "no jig test for this model";
+            }
+        }
+        if (refuse == NULL && !jiga_link_start(sel.test, jiga_run_done))
+        {
+            refuse = "jig link unavailable";
+        }
+        if (refuse != NULL)
+        {
+            st.status = ST_ERROR;
+            add_msg(&st, "%s", refuse);
+            state_commit(&st);
+            ESP_LOGW(TAG, "run %.0f refused: %s", st.id_num, refuse);
+            job_finish(job, "500 Internal Server Error", &st);
+            return;
+        }
+        ESP_LOGI(TAG, "run %.0f: jig test started (%s)", st.id_num, jiga_model_name(sel.model));
         job_finish(job, "200 OK", &st);
         return;
     }

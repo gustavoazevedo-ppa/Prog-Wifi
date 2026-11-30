@@ -18,6 +18,7 @@ idf_component_register(
         "jiga_wire.c"
         "jiga_legero.c"
         "jiga_models.c"
+        "jiga_link.c"
     INCLUDE_DIRS "."
     REQUIRES
         nvs_flash

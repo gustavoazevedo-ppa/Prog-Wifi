@@ -471,3 +471,11 @@ Marcadas como **L** (lacuna) ou **C** (contradição).
 ### Observação sobre o que foi lido
 
 Lidos por inteiro: `Sci.c`, `SCI_tx1.c`/`.h`, `Sci.h`, `VerificaModelo.c`/`.h`, `TESTERot.c`, `ModoManutencao.c`, `Flash.c`, `Defines.h`, `types.h`, `Ram.c`, `Ram.h`, `main.c`, `init.c`. Lidos em parte: `Counter.c` (trecho de decrementos e inicialização de Pop), `Botao_centro.c`, `README.md`. Não lidos: drivers DAVE, LCD, buzzer, letreiro, demais botões, `EncontraProduto.c` (apenas por busca), `Flash.c.bak`, `solver.*`.
+
+## 8. Port no prog_wifi (Legero)
+
+Implementado em main/jiga_link.c, jiga_legero.c, jiga_models.c, jiga_wire.c. Disparo: POST /iniciar com caminho vazio. O pop-up da central (tela inicial guardada pelo menu) escolhe modelo e teste; pop-up desconhecido, produto divergente (JIGA_PRODUTO_CHECK_ENABLED = 1) ou modelo sem teste recusam a corrida sem enviar comando de motor (status 3 e mensagem). Produto fora da tabela 2 só gera uma nota na lista de mensagens e no log. O contrato de /iniciar e /status não muda.
+
+A tarefa jiga_link (prioridade 12) suspende a porta do painel do bridge (UART2), envia um pedido por resposta válida, repete o último a cada 100 ms sem resposta e roda o stepper na mesma volta, sem bloquear. Em toda saída envia a sequência de parada (CMD1=2, depois 11). Depois fica muda, devolve a UART2 ao bridge (porta do painel com gate fechado) e a central volta ao modo seletor por timeout. PASS vira status 2; FALHA ou timeout vira status 3 com motivo curto.
+
+Não confirmado no hardware: J1, J2, J3, J5 e a calibração de ms por U (J6), ver open-questions.md.

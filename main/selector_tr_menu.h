@@ -18,4 +18,9 @@ const selector_translator_t *selector_tr_menu(void);
 // preset_server_macro_run_finish().
 bool selector_tr_menu_run_macro(void);
 
+// Copies the central's stored start-screen pop-up (normalized text) into out. Safe from any task;
+// the copy is refreshed every bridge tick. False = no pop-up stored (no central, or the bridge has not
+// started). Used by the jig run to choose the model (jiga_models.h).
+bool selector_tr_menu_popup(char *out, size_t cap);
+
 #endif // SELECTOR_TR_MENU_H

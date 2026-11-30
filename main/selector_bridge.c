@@ -94,6 +94,11 @@ void selector_bridge_set_drop_events(bool on)
     selector_port_set_drop_events(s_panel, on);
 }
 
+bool selector_bridge_suspend_central(bool suspend, uint32_t wait_ms)
+{
+    return selector_port_set_suspended(s_panel, suspend, wait_ms);
+}
+
 // ─── Identity translator ────────────────────────────────────────────────────
 
 static void identity_on_msg(void *ctx, selector_dir_t dir, const selector_msg_t *msg)

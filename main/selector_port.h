@@ -103,6 +103,13 @@ void selector_port_set_reply_gate(selector_port_t *port, bool open);
 // queued before that frame's events. Safe to call from another task (single byte flag).
 void selector_port_set_drop_events(selector_port_t *port, bool on);
 
+// Selector role only. Suspend: the port task stops reading the UART, replies and sending events (its link
+// goes down), so another task can use the UART driver (the jig link). Resume: the task flushes the driver
+// input and the framer and goes on. Waits up to wait_ms for the port task to confirm; false when it did
+// not (suspend: the UART is not yet free, the caller must resume and give up) or on a wrong role.
+// Call it from a normal task, never from the port task or the bridge callbacks.
+bool selector_port_set_suspended(selector_port_t *port, bool suspend, uint32_t wait_ms);
+
 // Logs valid frames (hex, INFO level) on all ports while enabled. A frame identical to the
 // previous one in the same direction on the same port is skipped, and the next different frame
 // says how many repeats were skipped (TAP_CHANGES_ONLY in selector_port.c).
