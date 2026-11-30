@@ -240,6 +240,8 @@ static void test_triflex_wire(void)
     tf_req('C', 0x14, 0xAA);
     tf_req('L', 0x0C, 0xBD);
     tf_req('L', 0x18, 0xA9);
+    tf_req('L', 0x04, 0xB5);
+    tf_req('L', 0x10, 0xA1);
     CHECK(jiga_wire_build_triflex_request('J', 0, f, sizeof(f)) == 0);
     CHECK(jiga_wire_build_triflex_request('C', 0, f, 7) == 0);
     CHECK(jiga_wire_build_triflex_request('C', 0, NULL, 8) == 0);
@@ -585,6 +587,9 @@ typedef struct
     uint32_t resp_count;
     uint8_t stall_cmd; /* the encoder does not move while this command is sent, 0 = never */
     bool set20; /* command set 20: the HIGHsp bit is the reverse direction, 0x0C is the fast forward */
+    uint8_t id; /* request id, 0 = 'C' */
+    uint8_t resp_id; /* response id, 0 = same as id */
+    uint8_t resp_len; /* response length, 0 = 17 */
 } tf_sim_t;
 
 typedef struct
@@ -684,7 +689,8 @@ static void tf_run(tf_sim_t *sim, jiga_triflex_t *t, uint32_t max_ms, uint32_t a
             {
                 enc = (uint16_t)(65536 - enc);
             }
-            n = tf_resp(buf, 17, 'C', enc);
+            n = tf_resp(buf, sim->resp_len ? sim->resp_len : 17,
+                        sim->resp_id ? sim->resp_id : (sim->id ? sim->id : 'C'), enc);
             for (size_t i = 0; i < n; i++)
             {
                 if (jiga_wire_parser_feed(&p, buf[i], &resp))
@@ -711,7 +717,7 @@ static void tf_run(tf_sim_t *sim, jiga_triflex_t *t, uint32_t max_ms, uint32_t a
             break;
         }
         cmd = out.req.cmd1;
-        if (out.req.id != 'C' || !tf_cmd_valid(cmd, sim->set20))
+        if (out.req.id != (sim->id ? sim->id : 'C') || !tf_cmd_valid(cmd, sim->set20))
         {
             res->bad_cmd = true;
         }
@@ -724,7 +730,7 @@ static void tf_run(tf_sim_t *sim, jiga_triflex_t *t, uint32_t max_ms, uint32_t a
     res->reason = res->out.reason;
     res->end_ms = now - t0;
     res->stop_ok = res->out.state != JIGA_RUN_RUNNING && res->out.stop_len == 1 &&
-                   res->out.stop[0].id == 'C' && res->out.stop[0].cmd1 == 0 && res->out.family == JIGA_FAMILY_TRIFLEX;
+                   res->out.stop[0].id == (sim->id ? sim->id : 'C') && res->out.stop[0].cmd1 == 0 && res->out.family == JIGA_FAMILY_TRIFLEX;
 }
 
 static void tf_sim_init(tf_sim_t *sim, bool side_b)
@@ -746,8 +752,7 @@ static void test_triflex(void)
     CHECK(jiga_triflex_def_for(JIGA_TEST_LEGERO) == NULL);
     CHECK(jiga_triflex_def_for(JIGA_TEST_STUB) == NULL);
     CHECK(jiga_triflex_def_for(JIGA_TEST_NONE) == NULL);
-    /* The Facility table exists but is not selectable yet. */
-    CHECK(jiga_triflex_def_for(JIGA_TEST_FACILITY) == NULL);
+    CHECK(jiga_triflex_def_for(JIGA_TEST_FACILITY) != NULL);
     CHECK(jiga_pop_def_for(JIGA_TEST_FULL_RANGE) == NULL);
 
     /* Pass on side A and on side B. */
@@ -892,6 +897,59 @@ static void test_triflex_connect(void)
     CHECK(res.state == JIGA_RUN_FAIL && res.reason == JIGA_FAIL_ENC_NO_PULSE && res.stop_ok);
 }
 
+/* Facility and Facility Axis: id 'L', set 20, 17 and 19 byte responses. */
+static void test_triflex_facility(void)
+{
+    static const uint8_t rows[7] = { 0x04, 0x0C, 0x00, 0x10, 0x18, 0x00, 0x00 };
+    static const uint8_t lens[2] = { 17, 19 };
+    const jiga_triflex_def_t *def = jiga_triflex_def_for(JIGA_TEST_FACILITY);
+    jiga_triflex_t t;
+    tf_sim_t sim;
+    tf_result_t res;
+
+    CHECK(def != NULL && def->id == 'L' && def->count == 7 && def->cycles == 3);
+    for (unsigned i = 0; def != NULL && i < 7; i++)
+    {
+        CHECK(def->steps[i].cmd == rows[i]);
+    }
+    CHECK(def != jiga_triflex_def_for(JIGA_TEST_CONNECT));
+
+    for (int li = 0; li < 2; li++)
+    {
+        for (int side = 0; side < 2; side++)
+        {
+            tf_sim_init(&sim, side == 1);
+            sim.set20 = true;
+            sim.id = 'L';
+            sim.resp_len = lens[li];
+            jiga_triflex_init(&t, def);
+            tf_run(&sim, &t, 60000, 0, &res);
+            CHECK(res.state == JIGA_RUN_PASS && res.reason == JIGA_FAIL_NONE);
+            CHECK(res.stop_ok && !res.bad_cmd && res.out.cycle == 3);
+            CHECK(res.out.stop[0].id == 'L');
+            CHECK(res.first_resp_ms != 0 && res.first_motor_ms >= res.first_resp_ms + JIGA_TRIFLEX_READY_MS);
+        }
+    }
+
+    /* A Facility Axis that answers with id 'P' (J13) still drives the test, requests keep 'L'. */
+    tf_sim_init(&sim, false);
+    sim.set20 = true;
+    sim.id = 'L';
+    sim.resp_id = 'P';
+    sim.resp_len = 19;
+    jiga_triflex_init(&t, def);
+    tf_run(&sim, &t, 60000, 0, &res);
+    CHECK(res.state == JIGA_RUN_PASS && res.stop_ok && !res.bad_cmd);
+
+    /* Encoder frozen: watchdog. */
+    tf_sim_init(&sim, false);
+    sim.set20 = true;
+    sim.id = 'L';
+    sim.freeze = true;
+    jiga_triflex_init(&t, def);
+    tf_run(&sim, &t, 60000, 0, &res);
+    CHECK(res.state == JIGA_RUN_FAIL && res.reason == JIGA_FAIL_ENC_NO_PULSE && res.stop_ok);
+}
 /* ---------------- jiga_models ---------------- */
 
 static void test_models(void)
@@ -909,7 +967,12 @@ static void test_models(void)
     CHECK(jiga_models_from_popup("AGILITY LEGERO  V2.7") == JIGA_MODEL_UNKNOWN);
     CHECK(jiga_models_from_popup("TRIFLEX CONNECT v2.34") == JIGA_MODEL_CONNECT);
     CHECK(jiga_models_from_popup("TRIFLEX FULL RANGE V3.14") == JIGA_MODEL_FULL_RANGE);
-    CHECK(jiga_models_from_popup("STriflex Facility Axis") == JIGA_MODEL_FACILITY);
+    CHECK(jiga_models_from_popup("STriflex Facility Axis") == JIGA_MODEL_FACILITY_AXIS);
+    CHECK(jiga_models_from_popup("TRIFLEX FACILITY AXIS V1.0") == JIGA_MODEL_FACILITY_AXIS);
+    CHECK(jiga_models_from_popup("TRIFLEX FACILITY") == JIGA_MODEL_FACILITY); /* cut banner */
+    CHECK(jiga_models_from_popup("STriflex Facility V1.0") == JIGA_MODEL_FACILITY);
+    CHECK(jiga_models_from_popup("TRIFLEX FACILITY A") == JIGA_MODEL_FACILITY); /* cut Axis banner: same test */
+    CHECK(jiga_models_from_popup("TRIFLEX FACIL") == JIGA_MODEL_UNKNOWN); /* ambiguous */
     CHECK(jiga_models_from_popup("AGILITY CANCELA V1.5") == JIGA_MODEL_CANCELA_V1);
     CHECK(jiga_models_from_popup("") == JIGA_MODEL_UNKNOWN);
     CHECK(jiga_models_from_popup(NULL) == JIGA_MODEL_UNKNOWN);
@@ -963,7 +1026,7 @@ static void test_models(void)
     jiga_models_select_ex("AGILITY LEGERO  V2.4", "99999", false, &s);
     CHECK(s.status == JIGA_SEL_OK && s.msg[0] == '\0');
     jiga_models_select_ex("TRIFLEX FACILITY V1.0", "12346", false, &s);
-    CHECK(s.status == JIGA_SEL_REFUSE_NO_TEST); /* recognised, no test yet */
+    CHECK(s.status == JIGA_SEL_OK && s.msg[0] == '\0');
     CHECK(s.model == JIGA_MODEL_FACILITY && s.family == JIGA_FAMILY_TRIFLEX);
 
     /* Hibrida and Axis select a runnable Pop test. */
@@ -995,7 +1058,7 @@ static void test_models(void)
     CHECK(jiga_models_from_popup("AGILITY CANCELA V1.") == JIGA_MODEL_CANCELA_V1); /* truncated */
     /* The stub has no stepper, so jiga_link_supports() is false and no run starts. */
     CHECK(jiga_pop_def_for(JIGA_TEST_STUB) == NULL);
-    /* Full Range and Connect select a runnable Triflex test; Facility still is not. */
+    /* Full Range and Connect, Facility and Facility Axis select a runnable Triflex test. */
     jiga_models_select_ex("TRIFLEX FULL RANGE V3.14", NULL, false, &s);
     CHECK(s.status == JIGA_SEL_OK && s.test == JIGA_TEST_FULL_RANGE);
     CHECK(s.model == JIGA_MODEL_FULL_RANGE && s.family == JIGA_FAMILY_TRIFLEX);
@@ -1005,10 +1068,15 @@ static void test_models(void)
     CHECK(s.model == JIGA_MODEL_CONNECT && s.family == JIGA_FAMILY_TRIFLEX);
     CHECK(jiga_triflex_def_for(s.test) != NULL);
     jiga_models_select_ex("TRIFLEX FACILITY V1.0", NULL, false, &s);
-    CHECK(s.status == JIGA_SEL_REFUSE_NO_TEST && s.test == JIGA_TEST_NONE);
+    CHECK(s.status == JIGA_SEL_OK && s.test == JIGA_TEST_FACILITY && s.model == JIGA_MODEL_FACILITY);
+    CHECK(jiga_triflex_def_for(s.test) != NULL);
+    jiga_models_select_ex("STriflex Facility Axis", NULL, false, &s);
+    CHECK(s.status == JIGA_SEL_OK && s.test == JIGA_TEST_FACILITY && s.model == JIGA_MODEL_FACILITY_AXIS);
+    CHECK(s.family == JIGA_FAMILY_TRIFLEX && jiga_triflex_def_for(s.test) != NULL);
+    CHECK(strcmp(jiga_model_name(JIGA_MODEL_FACILITY_AXIS), "FACILITY_AXIS") == 0);
     /* Default wrapper follows the compile-time define. */
     jiga_models_select("TRIFLEX FACILITY V1.0", "12346", &s);
-    CHECK(s.status == (JIGA_PRODUTO_CHECK_ENABLED ? JIGA_SEL_REFUSE_MISMATCH : JIGA_SEL_REFUSE_NO_TEST));
+    CHECK(s.status == (JIGA_PRODUTO_CHECK_ENABLED ? JIGA_SEL_REFUSE_MISMATCH : JIGA_SEL_OK));
 }
 
 int main(void)
@@ -1020,6 +1088,7 @@ int main(void)
     test_sp();
     test_triflex();
     test_triflex_connect();
+    test_triflex_facility();
     test_models();
     printf("%d checks, %d failed\n", s_checks, s_failed);
     return s_failed ? 1 : 0;
