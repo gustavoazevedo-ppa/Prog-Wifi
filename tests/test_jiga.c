@@ -1153,6 +1153,43 @@ static void test_models(void)
     CHECK(s.status == JIGA_SEL_OK && s.test == JIGA_TEST_FACILITY && s.model == JIGA_MODEL_FACILITY_AXIS);
     CHECK(s.family == JIGA_FAMILY_TRIFLEX && jiga_triflex_def_for(s.test) != NULL);
     CHECK(strcmp(jiga_model_name(JIGA_MODEL_FACILITY_AXIS), "FACILITY_AXIS") == 0);
+    /* Pop-up keys end at a word boundary: a longer version does not match a shorter key. */
+    CHECK(jiga_models_from_popup("AGILITY SP V1.1") == JIGA_MODEL_AGILITY_SP);
+    CHECK(jiga_models_from_popup("AGILITY SP V1.10") == JIGA_MODEL_UNKNOWN);
+    CHECK(jiga_models_from_popup("AGILITY SP V1.1 X") == JIGA_MODEL_AGILITY_SP);
+    CHECK(jiga_models_from_popup("AGILITY LEGERO V2.34") == JIGA_MODEL_UNKNOWN);
+    CHECK(jiga_models_from_popup("AGILITY HIBRIDA V1.45") == JIGA_MODEL_UNKNOWN);
+    CHECK(jiga_models_from_popup("TRIFLEX CONNECTX") == JIGA_MODEL_UNKNOWN);
+    CHECK(jiga_models_from_popup("TRIFLEX FACILITYX") == JIGA_MODEL_UNKNOWN);
+    CHECK(jiga_models_from_popup("TRIFLEX FACILITY AXISX") == JIGA_MODEL_FACILITY); /* Axis key fails, Facility key matches before a space */
+    CHECK(jiga_models_from_popup("AGILITY SP V1.") == JIGA_MODEL_AGILITY_SP); /* cut banner still resolves */
+    CHECK(jiga_models_from_popup("AGILITY SP V1.1 ") == JIGA_MODEL_AGILITY_SP);
+
+    /* Produto check compares tests when the models are in one family and run one test. */
+    CHECK(jiga_models_from_produto("12347") == JIGA_MODEL_AGILITY_HIBRIDA);
+    CHECK(jiga_models_from_produto("12348") == JIGA_MODEL_FACILITY_AXIS);
+    jiga_models_select_ex("AGILITY AXIS V1.1", "12347", true, &s); /* Hibrida produto, Axis pop-up */
+    CHECK(s.status == JIGA_SEL_OK && s.model == JIGA_MODEL_AGILITY_AXIS && s.test == JIGA_TEST_HIBRIDA_AXIS);
+    CHECK(s.msg[0] == '\0');
+    jiga_models_select_ex("AGILITY HIBRIDA V1.5", "12347", true, &s);
+    CHECK(s.status == JIGA_SEL_OK && s.model == JIGA_MODEL_AGILITY_HIBRIDA);
+    jiga_models_select_ex("TRIFLEX FACILITY V1.0", "12348", true, &s); /* Facility Axis produto, Facility pop-up */
+    CHECK(s.status == JIGA_SEL_OK && s.model == JIGA_MODEL_FACILITY && s.test == JIGA_TEST_FACILITY);
+    jiga_models_select_ex("TRIFLEX FACILITY AXIS", "12348", true, &s);
+    CHECK(s.status == JIGA_SEL_OK && s.model == JIGA_MODEL_FACILITY_AXIS);
+    /* Different tests still refuse, in the same family and across families. */
+    jiga_models_select_ex("AGILITY SP V1.1", "12347", true, &s);
+    CHECK(s.status == JIGA_SEL_REFUSE_MISMATCH);
+    CHECK(strcmp(s.msg, "produto 12347 expects model AGILITY_HIBRIDA, central shows "
+                        "\"AGILITY SP V1.1\" (AGILITY_SP)") == 0);
+    jiga_models_select_ex("TRIFLEX CONNECT V2.0", "12348", true, &s);
+    CHECK(s.status == JIGA_SEL_REFUSE_MISMATCH);
+    jiga_models_select_ex("AGILITY AXIS V1.1", "12348", true, &s);
+    CHECK(s.status == JIGA_SEL_REFUSE_MISMATCH);
+    /* Check disabled: never refused. */
+    jiga_models_select_ex("AGILITY SP V1.1", "12347", false, &s);
+    CHECK(s.status == JIGA_SEL_OK);
+
     /* Default wrapper follows the compile-time define. */
     jiga_models_select("TRIFLEX FACILITY V1.0", "12346", &s);
     CHECK(s.status == (JIGA_PRODUTO_CHECK_ENABLED ? JIGA_SEL_REFUSE_MISMATCH : JIGA_SEL_OK));

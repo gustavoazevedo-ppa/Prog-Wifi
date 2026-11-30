@@ -38,8 +38,10 @@ static const model_row_t s_models[] = {
 /*
  * Table 1: pop-up text -> model.
  * Keys are UPPER CASE with single spaces (the matcher cleans the pop-up the
- * same way). A key matches when it is a prefix of the cleaned pop-up, so the
- * version suffix can be left out. To add a row: add one line, keep it aligned.
+ * same way). A key matches when it is a prefix of the cleaned pop-up that ends
+ * at the end of the text or before a space, so the version suffix can be left
+ * out but a longer version does not match a shorter key. To add a row: add one
+ * line, keep it aligned.
  */
 typedef struct
 {
@@ -91,6 +93,8 @@ typedef struct
 static const produto_row_t s_produtos[] = {
     { "12345", JIGA_MODEL_LEGERO_V2 }, /* PLACEHOLDER */
     { "12346", JIGA_MODEL_LEGERO_V2 }, /* PLACEHOLDER */
+    { "12347", JIGA_MODEL_AGILITY_HIBRIDA }, /* PLACEHOLDER, used by the host tests */
+    { "12348", JIGA_MODEL_FACILITY_AXIS },   /* PLACEHOLDER, used by the host tests */
 };
 
 static const model_row_t *find_model(jiga_model_t model)
@@ -109,6 +113,20 @@ const char *jiga_model_name(jiga_model_t model)
 {
     const model_row_t *m = find_model(model);
     return m ? m->name : "UNKNOWN";
+}
+
+/* Models run the same test when family and test agree (Facility and Facility
+ * Axis, Hibrida and Axis): the produto check does not refuse that pair. */
+static bool same_test(jiga_model_t a, jiga_model_t b)
+{
+    const model_row_t *ra = find_model(a);
+    const model_row_t *rb = find_model(b);
+
+    if (a == b)
+    {
+        return true;
+    }
+    return ra != NULL && rb != NULL && ra->family == rb->family && ra->test == rb->test;
 }
 
 static char upper(char c)
@@ -132,6 +150,16 @@ static bool starts_with_nocase(const char *s, const char *prefix)
         }
     }
     return true;
+}
+
+/* A row key matches the cleaned pop-up when it is a prefix that ends at a word
+ * boundary: the next character is the end of the text or a space. So the key
+ * "AGILITY SP V1.1" does not match "AGILITY SP V1.10". */
+static bool key_matches(const char *text, const char *key)
+{
+    size_t klen = strlen(key);
+
+    return starts_with_nocase(text, key) && (text[klen] == '\0' || text[klen] == ' ');
 }
 
 static const char *find_nocase(const char *s, const char *needle)
@@ -196,7 +224,7 @@ static jiga_model_t match_cleaned(const char *text)
 
     for (size_t i = 0; i < ARRAY_LEN(s_popups); i++)
     {
-        if (starts_with_nocase(text, s_popups[i].key))
+        if (key_matches(text, s_popups[i].key))
         {
             return s_popups[i].model;
         }
@@ -302,7 +330,7 @@ void jiga_models_select_ex(const char *popup, const char *produto, bool check_pr
                 snprintf(out->msg, sizeof(out->msg),
                          "produto %s not in table, test chosen by pop-up only", code);
             }
-            else if (expected != out->model)
+            else if (!same_test(expected, out->model))
             {
                 out->status = JIGA_SEL_REFUSE_MISMATCH;
                 snprintf(out->msg, sizeof(out->msg),
