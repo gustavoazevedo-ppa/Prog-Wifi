@@ -11,7 +11,7 @@ managed_components/     Downloaded by Component Manager; do not edit
 patches/                Numbered diffs of enc28j60 fixes + PR_DRAFTS.md
 scripts/                build.ps1, idf_env.ps1 (always build through these)
 tests/                  Host unit tests for the pure-C modules (run_host_tests.ps1)
-docs/                   API specs, selector / connect protocols, bridge design, open questions, capture analysis script, hardware PDFs
+docs/                   API specs, selector / connect protocols, bridge design, jig architecture (`jiga-architecture.md`), open questions, capture analysis script, hardware PDFs
 cert/                   AWS certificates and keys (secrets)
 build/                  Build output (generated)
 .kiro/steering/         Steering files

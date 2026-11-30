@@ -482,6 +482,8 @@ A tarefa jiga_link (prioridade 12) suspende a porta do painel do bridge (UART2),
 
 Não confirmado no hardware: J1, J2, J3, J5 e a calibração de ms por U (J6), ver open-questions.md.
 
+Visão geral da arquitetura (módulos, fluxo, tabelas, receitas, matriz suportada, segurança): `docs/jiga-architecture.md` (em inglês).
+
 ### 8.1 Triflex Full Range
 
 Teste Full Range (`JIGA_TEST_FULL_RANGE`, pop-up `TRIFLEX FULL RANGE`): ID `'C'`, conjunto 10, implementado em main/jiga_triflex.c (stepper por tabela, mesma interface do jiga_pop) e despachado por main/jiga_link.c. Fase de pronto: pedidos com CmdJiga = 0 e espera de 2000 ms após a primeira resposta, sem bit de motor antes disso. Depois, 3 ciclos de 7 linhas de 254 U (CmdJiga 0x04, 0x14, 0x00, 0x08, 0x18, 0x08, 0x00). A linha termina quando o tempo passou, chegou resposta e a janela do encoder (16 bits, lado A sobe de ~0, lado B desce de 65535) vale: START, STOP, RETURN e END nas linhas 1, 2, 4 e 5. As marcas de lado são zeradas a cada ciclo (a jiga original nunca zera, J11). Reprovações: sem resposta por 1000 ms, encoder parado por 5 s com motor ligado, janela não alcançada em 10 s, limite total. Parada segura em toda saída: um pedido com CmdJiga = 0. O conjunto 20 (Connect, Facility, Facility Axis) é descrito em 8.2 e 8.3. Não validado em bancada (J11).
