@@ -45,12 +45,50 @@ static const jiga_pop_def_t s_legero_def = {
     LEGERO_CMD2,
 };
 
+/*
+ * Agility Hibrida V1.4-V1.7 and Axis V1.0-V1.2: same rows as Legero with
+ * CMD2 = 0 everywhere (docs/jiga-familia-agility-hibrida-axis.md), the safe
+ * stop included.
+ */
+#define HIBRIDA_AXIS_CYCLES 3
+#define HIBRIDA_AXIS_CMD2 0
+
+static const jiga_step_t s_hibrida_axis_cycle[] = {
+    { CMD_CONFIG,          HIBRIDA_AXIS_CMD2,  100, JIGA_CHK_ENC_B   },
+    { CMD_REST,            HIBRIDA_AXIS_CMD2,    0, JIGA_CHK_NONE    },
+    { CMD_MOTOR_ON,        HIBRIDA_AXIS_CMD2, 1000, JIGA_CHK_ENC_A   },
+    { CMD_MOTOR_ON,        HIBRIDA_AXIS_CMD2, 1000, JIGA_CHK_ENC_CMP },
+    { CMD_MOTOR_OFF,       HIBRIDA_AXIS_CMD2,   10, JIGA_CHK_NONE    },
+    { CMD_MOTOR_OFF,       HIBRIDA_AXIS_CMD2,   10, JIGA_CHK_NONE    },
+    { CMD_REST,            HIBRIDA_AXIS_CMD2,   10, JIGA_CHK_NONE    },
+    { CMD_MOTOR_OPPOSITE,  HIBRIDA_AXIS_CMD2, 1000, JIGA_CHK_NONE    },
+    { CMD_MOTOR_OPPOSITE,  HIBRIDA_AXIS_CMD2, 1000, JIGA_CHK_NONE    },
+    { CMD_REST,            HIBRIDA_AXIS_CMD2,   10, JIGA_CHK_NONE    },
+    { CMD_MOTOR_OFF,       HIBRIDA_AXIS_CMD2,   10, JIGA_CHK_NONE    },
+    { CMD_REST,            HIBRIDA_AXIS_CMD2,    0, JIGA_CHK_NONE    },
+};
+
+static const jiga_step_t s_hibrida_axis_final[] = {
+    { CMD_END_STROKE,      HIBRIDA_AXIS_CMD2,   50, JIGA_CHK_NONE    },
+    { CMD_CONFIG,          HIBRIDA_AXIS_CMD2,  100, JIGA_CHK_OK      },
+};
+
+static const jiga_pop_def_t s_hibrida_axis_def = {
+    "hibrida_axis",
+    s_hibrida_axis_cycle, ARRAY_LEN(s_hibrida_axis_cycle),
+    s_hibrida_axis_final, ARRAY_LEN(s_hibrida_axis_final),
+    HIBRIDA_AXIS_CYCLES,
+    HIBRIDA_AXIS_CMD2,
+};
+
 const jiga_pop_def_t *jiga_pop_def_for(jiga_test_t test)
 {
     switch (test)
     {
     case JIGA_TEST_LEGERO:
         return &s_legero_def;
+    case JIGA_TEST_HIBRIDA_AXIS:
+        return &s_hibrida_axis_def;
     default:
         return NULL;
     }

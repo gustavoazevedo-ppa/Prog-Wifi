@@ -189,11 +189,16 @@ static jiga_out_t run_sim(jiga_pop_t *t, sim_t *sim, uint32_t max_ms)
     return out;
 }
 
-static void check_safe_stop(const jiga_out_t *o)
+static void check_safe_stop_cmd2(const jiga_out_t *o, uint8_t cmd2)
 {
     CHECK(o->stop_len == 2);
     CHECK(o->stop[0].cmd1 == 2 && o->stop[1].cmd1 == 11);
-    CHECK(o->stop[0].cmd2 == 1 && o->stop[1].cmd2 == 1);
+    CHECK(o->stop[0].cmd2 == cmd2 && o->stop[1].cmd2 == cmd2);
+}
+
+static void check_safe_stop(const jiga_out_t *o)
+{
+    check_safe_stop_cmd2(o, 1);
 }
 
 static void test_legero(void)
@@ -286,6 +291,94 @@ static void test_legero(void)
     check_safe_stop(&o);
 }
 
+/* ---------------- jiga_pop (Hibrida / Axis) ---------------- */
+
+static void test_hibrida_axis(void)
+{
+    jiga_pop_t t;
+    jiga_out_t o;
+    sim_t sim;
+    const jiga_pop_def_t *def = jiga_pop_def_for(JIGA_TEST_HIBRIDA_AXIS);
+    const jiga_pop_def_t *legero = jiga_pop_def_for(JIGA_TEST_LEGERO);
+
+    CHECK(def != NULL && def->cycle_count == 12 && def->final_count == 2 && def->cycles == 3);
+    CHECK(def->stop_cmd2 == 0);
+    CHECK(def != legero);
+
+    /* Same rows as Legero except CMD2, which is 0 everywhere. */
+    for (unsigned i = 0; def != NULL && i < def->cycle_count; i++)
+    {
+        CHECK(def->cycle[i].cmd1 == legero->cycle[i].cmd1);
+        CHECK(def->cycle[i].hold_u == legero->cycle[i].hold_u);
+        CHECK(def->cycle[i].check == legero->cycle[i].check);
+        CHECK(def->cycle[i].cmd2 == 0);
+    }
+    for (unsigned i = 0; def != NULL && i < def->final_count; i++)
+    {
+        CHECK(def->final[i].cmd1 == legero->final[i].cmd1);
+        CHECK(def->final[i].hold_u == legero->final[i].hold_u);
+        CHECK(def->final[i].check == legero->final[i].check);
+        CHECK(def->final[i].cmd2 == 0);
+    }
+    jiga_pop_init(&t, def);
+    CHECK(t.total_limit_ms == (3 * 4150 + 150) * JIGA_MS_PER_U + JIGA_TOTAL_MARGIN_MS);
+
+    /* First request carries CMD2 = 0. */
+    jiga_pop_start(&t, 0);
+    jiga_pop_poll(&t, 0, &o);
+    CHECK(o.state == JIGA_RUN_RUNNING && o.req.cmd1 == 6 && o.req.cmd2 == 0 && o.stop_len == 0);
+
+    /* Full pass. */
+    memset(&sim, 0, sizeof(sim));
+    sim.ok = true;
+    sim.answer_every_ms = 5;
+    jiga_pop_init(&t, def);
+    o = run_sim(&t, &sim, 60000);
+    CHECK(o.state == JIGA_RUN_PASS && o.reason == JIGA_FAIL_NONE);
+    check_safe_stop_cmd2(&o, 0);
+
+    /* Encoder stuck. */
+    sim.same_enc = true;
+    jiga_pop_init(&t, def);
+    o = run_sim(&t, &sim, 60000);
+    CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_ENC_STUCK);
+    check_safe_stop_cmd2(&o, 0);
+
+    /* Config not OK. */
+    memset(&sim, 0, sizeof(sim));
+    sim.ok = false;
+    sim.answer_every_ms = 5;
+    jiga_pop_init(&t, def);
+    o = run_sim(&t, &sim, 60000);
+    CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_CONFIG_NOT_OK);
+    check_safe_stop_cmd2(&o, 0);
+
+    /* No answer. */
+    memset(&sim, 0, sizeof(sim));
+    sim.silent = true;
+    jiga_pop_init(&t, def);
+    o = run_sim(&t, &sim, 60000);
+    CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_NO_RESPONSE);
+    check_safe_stop_cmd2(&o, 0);
+
+    /* Total limit. */
+    memset(&sim, 0, sizeof(sim));
+    sim.ok = true;
+    sim.answer_every_ms = 5;
+    jiga_pop_init(&t, def);
+    t.total_limit_ms = 3000;
+    o = run_sim(&t, &sim, 60000);
+    CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_TOTAL_TIMEOUT);
+    check_safe_stop_cmd2(&o, 0);
+
+    /* Abort. */
+    jiga_pop_init(&t, def);
+    jiga_pop_start(&t, 0);
+    jiga_pop_abort(&t, 10, &o);
+    CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_ABORTED);
+    check_safe_stop_cmd2(&o, 0);
+}
+
 /* ---------------- jiga_models ---------------- */
 
 static void test_models(void)
@@ -308,6 +401,18 @@ static void test_models(void)
     CHECK(jiga_models_from_popup("") == JIGA_MODEL_UNKNOWN);
     CHECK(jiga_models_from_popup(NULL) == JIGA_MODEL_UNKNOWN);
     CHECK(jiga_models_from_popup("HELLO WORLD") == JIGA_MODEL_UNKNOWN);
+
+    /* Hibrida V1.4-V1.7 and Axis V1.0-V1.2, one explicit key per version. */
+    CHECK(jiga_models_from_popup("AGILITY HIBRIDA V1.4") == JIGA_MODEL_AGILITY_HIBRIDA);
+    CHECK(jiga_models_from_popup("AGILITY HIBRIDA V1.7") == JIGA_MODEL_AGILITY_HIBRIDA);
+    CHECK(jiga_models_from_popup("AGILITY HIBRIDA V1.3") == JIGA_MODEL_UNKNOWN);
+    CHECK(jiga_models_from_popup("AGILITY HIBRIDA V1.8") == JIGA_MODEL_UNKNOWN);
+    CHECK(jiga_models_from_popup("AGILITY HIBRIDA V1.") == JIGA_MODEL_AGILITY_HIBRIDA); /* truncated */
+    CHECK(jiga_models_from_popup("AGILITY  AXIS   V1.0") == JIGA_MODEL_AGILITY_AXIS);
+    CHECK(jiga_models_from_popup("AGILITY AXIS V1.1") == JIGA_MODEL_AGILITY_AXIS);
+    CHECK(jiga_models_from_popup("AGILITY AXIS V1.2") == JIGA_MODEL_AGILITY_AXIS);
+    CHECK(jiga_models_from_popup("AGILITY AXIS V1.3") == JIGA_MODEL_UNKNOWN);
+    CHECK(jiga_models_from_popup("AGILITY AXIS V1.") == JIGA_MODEL_AGILITY_AXIS); /* truncated */
 
     /* Table 2. */
     CHECK(jiga_models_from_produto("12346") == JIGA_MODEL_LEGERO_V2);
@@ -348,6 +453,15 @@ static void test_models(void)
     CHECK(s.status == JIGA_SEL_REFUSE_NO_TEST); /* recognised, no test yet */
     CHECK(s.model == JIGA_MODEL_CONNECT && s.family == JIGA_FAMILY_TRIFLEX);
 
+    /* Hibrida and Axis select a runnable Pop test. */
+    jiga_models_select_ex("AGILITY HIBRIDA V1.5", NULL, false, &s);
+    CHECK(s.status == JIGA_SEL_OK && s.test == JIGA_TEST_HIBRIDA_AXIS && s.family == JIGA_FAMILY_POP);
+    CHECK(s.model == JIGA_MODEL_AGILITY_HIBRIDA);
+    jiga_models_select_ex("AGILITY AXIS V1.2", NULL, false, &s);
+    CHECK(s.status == JIGA_SEL_OK && s.test == JIGA_TEST_HIBRIDA_AXIS && s.model == JIGA_MODEL_AGILITY_AXIS);
+    jiga_models_select_ex("AGILITY AXIS V1.3", NULL, false, &s);
+    CHECK(s.status == JIGA_SEL_REFUSE_POPUP_UNKNOWN);
+
     /* Default wrapper follows the compile-time define. */
     jiga_models_select("TRIFLEX CONNECT v2.34", "12346", &s);
     CHECK(s.status == (JIGA_PRODUTO_CHECK_ENABLED ? JIGA_SEL_REFUSE_MISMATCH : JIGA_SEL_REFUSE_NO_TEST));
@@ -357,6 +471,7 @@ int main(void)
 {
     test_wire();
     test_legero();
+    test_hibrida_axis();
     test_models();
     printf("%d checks, %d failed\n", s_checks, s_failed);
     return s_failed ? 1 : 0;

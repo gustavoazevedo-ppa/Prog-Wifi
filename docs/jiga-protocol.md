@@ -472,7 +472,9 @@ Marcadas como **L** (lacuna) ou **C** (contradição).
 
 Lidos por inteiro: `Sci.c`, `SCI_tx1.c`/`.h`, `Sci.h`, `VerificaModelo.c`/`.h`, `TESTERot.c`, `ModoManutencao.c`, `Flash.c`, `Defines.h`, `types.h`, `Ram.c`, `Ram.h`, `main.c`, `init.c`. Lidos em parte: `Counter.c` (trecho de decrementos e inicialização de Pop), `Botao_centro.c`, `README.md`. Não lidos: drivers DAVE, LCD, buzzer, letreiro, demais botões, `EncontraProduto.c` (apenas por busca), `Flash.c.bak`, `solver.*`.
 
-## 8. Port no prog_wifi (Legero)
+## 8. Port no prog_wifi (Legero, Híbrida e Axis)
+
+Famílias com teste hoje: Legero V2.3 a V2.6 (CMD2 = 1) e Agility Híbrida V1.4 a V1.7 e Axis V1.0 a V1.2 (mesma tabela do Legero, CMD2 = 0 em todos os pedidos e na parada segura). O Axis V1.2 é suposição: a tabela original repete a V1.1 e omite a V1.2 (J9). As chaves do pop-up são uma por versão, então uma versão desconhecida continua recusada.
 
 Implementado em main/jiga_link.c, jiga_pop.c, jiga_models.c, jiga_wire.c. Disparo: POST /iniciar com caminho vazio. O pop-up da central (tela inicial guardada pelo menu) escolhe modelo e teste; pop-up desconhecido, produto divergente (JIGA_PRODUTO_CHECK_ENABLED = 1) ou modelo sem teste recusam a corrida sem enviar comando de motor (status 3 e mensagem). Produto fora da tabela 2 só gera uma nota na lista de mensagens e no log. O contrato de /iniciar e /status não muda.
 
