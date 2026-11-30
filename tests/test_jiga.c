@@ -201,6 +201,125 @@ static void check_safe_stop(const jiga_out_t *o)
     check_safe_stop_cmd2(o, 1);
 }
 
+/* ---------------- Triflex wire ---------------- */
+
+static size_t tf_resp(uint8_t *r, uint8_t len, uint8_t id, uint16_t enc)
+{
+    memset(r, 0x11, len);
+    r[0] = 0x7E;
+    r[1] = len;
+    r[2] = id;
+    r[5] = (uint8_t)(enc >> 8);
+    r[6] = (uint8_t)(enc & 0xFF);
+    r[len - 2] = jiga_wire_checksum(r, (size_t)len - 2);
+    r[len - 1] = 0x51;
+    return len;
+}
+
+static void tf_req(uint8_t id, uint8_t cmd, uint8_t cks)
+{
+    uint8_t f[8];
+    CHECK(jiga_wire_build_triflex_request(id, cmd, f, sizeof(f)) == 8);
+    CHECK(f[0] == 0x7E && f[1] == 8 && f[2] == id && f[3] == 'T' && f[4] == cmd && f[5] == 0x20);
+    CHECK(f[6] == cks && f[7] == 0x51);
+}
+
+static void test_triflex_wire(void)
+{
+    uint8_t f[8];
+    uint8_t r[JIGA_MAX_FRAME];
+    uint8_t s[96];
+    jiga_parser_t p;
+    jiga_response_t resp;
+    size_t n;
+
+    tf_req('C', 0x00, 0xBE);
+    tf_req('L', 0x00, 0xB1);
+    tf_req('C', 0x04, 0xBA);
+    tf_req('C', 0x14, 0xAA);
+    tf_req('L', 0x0C, 0xBD);
+    tf_req('L', 0x18, 0xA9);
+    CHECK(jiga_wire_build_triflex_request('J', 0, f, sizeof(f)) == 0);
+    CHECK(jiga_wire_build_triflex_request('C', 0, f, 7) == 0);
+    CHECK(jiga_wire_build_triflex_request('C', 0, NULL, 8) == 0);
+
+    /* Both lengths parse. */
+    jiga_wire_parser_init(&p, JIGA_FAMILY_TRIFLEX);
+    tf_resp(r, 17, 'C', 0x1234);
+    CHECK(feed_all(&p, r, 16, &resp) == 0);
+    CHECK(jiga_wire_parser_feed(&p, r[16], &resp));
+    CHECK(resp.len == 17 && resp.family == JIGA_FAMILY_TRIFLEX);
+    CHECK(jiga_wire_triflex_encoder(&resp) == 0x1234);
+    tf_resp(r, 19, 'L', 0xFF00);
+    CHECK(feed_all(&p, r, 19, &resp) == 1);
+    CHECK(resp.len == 19 && jiga_wire_triflex_encoder(&resp) == 0xFF00);
+    tf_resp(r, 19, 'P', 1);
+    CHECK(feed_all(&p, r, 19, &resp) == 1);
+    tf_resp(r, 17, 0x00, 1);
+    CHECK(feed_all(&p, r, 17, &resp) == 1);
+
+    /* Encoder extraction. */
+    {
+        static const uint16_t v[] = { 0x0000, 0x00FF, 0x0100, 0xFFFF, 0xFF00 };
+        for (size_t i = 0; i < sizeof(v) / sizeof(v[0]); i++)
+        {
+            tf_resp(r, 17, 'C', v[i]);
+            CHECK(feed_all(&p, r, 17, &resp) == 1);
+            CHECK(jiga_wire_triflex_encoder(&resp) == v[i]);
+        }
+    }
+
+    /* Bad checksum, bad stop, wrong size, wrong id. */
+    tf_resp(r, 17, 'C', 5);
+    r[15] ^= 0x01;
+    CHECK(feed_all(&p, r, 17, &resp) == 0);
+    tf_resp(r, 17, 'C', 5);
+    r[16] = 0x50;
+    CHECK(feed_all(&p, r, 17, &resp) == 0);
+    tf_resp(r, 17, 'C', 5);
+    r[1] = 0x12;
+    CHECK(feed_all(&p, r, 17, &resp) == 0);
+    tf_resp(r, 17, 'X', 5);
+    CHECK(feed_all(&p, r, 17, &resp) == 0);
+
+    /* Garbage before, truncated then good, header inside a rejected frame. */
+    n = 0;
+    s[n++] = 0x00;
+    s[n++] = 0x55;
+    n += tf_resp(s + n, 17, 'C', 0x0077);
+    jiga_wire_parser_reset(&p);
+    CHECK(feed_all(&p, s, n, &resp) == 1 && jiga_wire_triflex_encoder(&resp) == 0x0077);
+
+    n = 0;
+    tf_resp(r, 17, 'C', 1);
+    memcpy(s, r, 9);
+    n = 9;
+    n += tf_resp(s + n, 19, 'L', 0x0102);
+    jiga_wire_parser_reset(&p);
+    CHECK(feed_all(&p, s, n, &resp) == 1 && jiga_wire_triflex_encoder(&resp) == 0x0102);
+
+    /* A corrupted 19 byte frame swallows a good 17 byte frame behind its header. */
+    n = 0;
+    s[n++] = 0x7E;
+    s[n++] = 0x13;
+    s[n++] = 'L';
+    n += tf_resp(s + n, 17, 'C', 0x0AAA);
+    s[n++] = 0x00;
+    jiga_wire_parser_reset(&p);
+    CHECK(feed_all(&p, s, n, &resp) == 1 && jiga_wire_triflex_encoder(&resp) == 0x0AAA);
+
+    /* Two frames back to back. */
+    n = tf_resp(s, 17, 'C', 1);
+    n += tf_resp(s + n, 19, 'L', 2);
+    jiga_wire_parser_reset(&p);
+    CHECK(feed_all(&p, s, n, &resp) == 2);
+
+    /* Pop is unchanged. */
+    CHECK(jiga_wire_build_request(JIGA_FAMILY_TRIFLEX, 1, 1, 0, f, sizeof(f)) == 0);
+    jiga_wire_parser_init(&p, JIGA_FAMILY_POP);
+    make_resp(s, 0x33, true);
+    CHECK(feed_all(&p, s, 13, &resp) == 1 && jiga_wire_pop_encoder(&resp) == 0x33);
+}
 static void test_legero(void)
 {
     jiga_pop_t t;
@@ -559,6 +678,7 @@ static void test_models(void)
 int main(void)
 {
     test_wire();
+    test_triflex_wire();
     test_legero();
     test_hibrida_axis();
     test_sp();
