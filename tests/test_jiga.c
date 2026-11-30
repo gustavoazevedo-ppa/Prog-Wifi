@@ -9,6 +9,10 @@
 #include "jiga_models.h"
 #include "jiga_wire.h"
 
+/* Simulated time budgets, scaled with the wait unit so they hold for any JIGA_MS_PER_U. */
+#define SIM_MS_SHORT (60000u * JIGA_MS_PER_U)
+#define SIM_MS_LONG (100000u * JIGA_MS_PER_U)
+
 static int s_checks;
 static int s_failed;
 
@@ -401,7 +405,7 @@ static void test_legero(void)
     sim.ok = true;
     sim.answer_every_ms = 5;
     jiga_pop_init(&t, jiga_pop_def_for(JIGA_TEST_LEGERO));
-    o = run_sim(&t, &sim, 60000);
+    o = run_sim(&t, &sim, SIM_MS_SHORT);
     CHECK(o.state == JIGA_RUN_PASS);
     CHECK(o.reason == JIGA_FAIL_NONE);
     check_safe_stop(&o);
@@ -418,7 +422,7 @@ static void test_legero(void)
     sim.same_enc = true;
     sim.answer_every_ms = 5;
     jiga_pop_init(&t, jiga_pop_def_for(JIGA_TEST_LEGERO));
-    o = run_sim(&t, &sim, 60000);
+    o = run_sim(&t, &sim, SIM_MS_SHORT);
     CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_ENC_STUCK);
     check_safe_stop(&o);
 
@@ -427,7 +431,7 @@ static void test_legero(void)
     sim.ok = false;
     sim.answer_every_ms = 5;
     jiga_pop_init(&t, jiga_pop_def_for(JIGA_TEST_LEGERO));
-    o = run_sim(&t, &sim, 60000);
+    o = run_sim(&t, &sim, SIM_MS_SHORT);
     CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_CONFIG_NOT_OK);
     check_safe_stop(&o);
 
@@ -435,7 +439,7 @@ static void test_legero(void)
     memset(&sim, 0, sizeof(sim));
     sim.silent = true;
     jiga_pop_init(&t, jiga_pop_def_for(JIGA_TEST_LEGERO));
-    o = run_sim(&t, &sim, 60000);
+    o = run_sim(&t, &sim, SIM_MS_SHORT);
     CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_NO_RESPONSE);
     check_safe_stop(&o);
 
@@ -445,7 +449,7 @@ static void test_legero(void)
     sim.answer_every_ms = 5;
     jiga_pop_init(&t, jiga_pop_def_for(JIGA_TEST_LEGERO));
     t.total_limit_ms = 3000;
-    o = run_sim(&t, &sim, 60000);
+    o = run_sim(&t, &sim, SIM_MS_SHORT);
     CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_TOTAL_TIMEOUT);
     check_safe_stop(&o);
 
@@ -460,7 +464,7 @@ static void test_legero(void)
     sim.ok = true;
     sim.answer_every_ms = 5;
     jiga_pop_init(&t, jiga_pop_def_for(JIGA_TEST_LEGERO));
-    o = run_sim(&t, &sim, 60000);
+    o = run_sim(&t, &sim, SIM_MS_SHORT);
     jiga_pop_abort(&t, 99999, &o);
     CHECK(o.state == JIGA_RUN_PASS);
     check_safe_stop(&o);
@@ -508,14 +512,14 @@ static void test_hibrida_axis(void)
     sim.ok = true;
     sim.answer_every_ms = 5;
     jiga_pop_init(&t, def);
-    o = run_sim(&t, &sim, 60000);
+    o = run_sim(&t, &sim, SIM_MS_SHORT);
     CHECK(o.state == JIGA_RUN_PASS && o.reason == JIGA_FAIL_NONE);
     check_safe_stop_cmd2(&o, 0);
 
     /* Encoder stuck. */
     sim.same_enc = true;
     jiga_pop_init(&t, def);
-    o = run_sim(&t, &sim, 60000);
+    o = run_sim(&t, &sim, SIM_MS_SHORT);
     CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_ENC_STUCK);
     check_safe_stop_cmd2(&o, 0);
 
@@ -524,7 +528,7 @@ static void test_hibrida_axis(void)
     sim.ok = false;
     sim.answer_every_ms = 5;
     jiga_pop_init(&t, def);
-    o = run_sim(&t, &sim, 60000);
+    o = run_sim(&t, &sim, SIM_MS_SHORT);
     CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_CONFIG_NOT_OK);
     check_safe_stop_cmd2(&o, 0);
 
@@ -532,7 +536,7 @@ static void test_hibrida_axis(void)
     memset(&sim, 0, sizeof(sim));
     sim.silent = true;
     jiga_pop_init(&t, def);
-    o = run_sim(&t, &sim, 60000);
+    o = run_sim(&t, &sim, SIM_MS_SHORT);
     CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_NO_RESPONSE);
     check_safe_stop_cmd2(&o, 0);
 
@@ -542,7 +546,7 @@ static void test_hibrida_axis(void)
     sim.answer_every_ms = 5;
     jiga_pop_init(&t, def);
     t.total_limit_ms = 3000;
-    o = run_sim(&t, &sim, 60000);
+    o = run_sim(&t, &sim, SIM_MS_SHORT);
     CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_TOTAL_TIMEOUT);
     check_safe_stop_cmd2(&o, 0);
 
@@ -588,14 +592,14 @@ static void test_sp(void)
     sim.ok = true;
     sim.answer_every_ms = 5;
     jiga_pop_init(&t, def);
-    o = run_sim(&t, &sim, 100000);
+    o = run_sim(&t, &sim, SIM_MS_LONG);
     CHECK(o.state == JIGA_RUN_PASS && o.reason == JIGA_FAIL_NONE);
     check_safe_stop_cmd2(&o, 0);
 
     /* A stuck encoder never fails the run. */
     sim.same_enc = true;
     jiga_pop_init(&t, def);
-    o = run_sim(&t, &sim, 100000);
+    o = run_sim(&t, &sim, SIM_MS_LONG);
     CHECK(o.state == JIGA_RUN_PASS && o.reason == JIGA_FAIL_NONE);
     check_safe_stop_cmd2(&o, 0);
 
@@ -603,7 +607,7 @@ static void test_sp(void)
     sim.same_enc = false;
     sim.ok = false;
     jiga_pop_init(&t, def);
-    o = run_sim(&t, &sim, 100000);
+    o = run_sim(&t, &sim, SIM_MS_LONG);
     CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_CONFIG_NOT_OK);
     check_safe_stop_cmd2(&o, 0);
 
@@ -611,7 +615,7 @@ static void test_sp(void)
     memset(&sim, 0, sizeof(sim));
     sim.silent = true;
     jiga_pop_init(&t, def);
-    o = run_sim(&t, &sim, 100000);
+    o = run_sim(&t, &sim, SIM_MS_LONG);
     CHECK(o.state == JIGA_RUN_FAIL && o.reason == JIGA_FAIL_NO_RESPONSE);
     check_safe_stop_cmd2(&o, 0);
 
@@ -806,7 +810,7 @@ static void tf_sim_init(tf_sim_t *sim, bool side_b)
     memset(sim, 0, sizeof(*sim));
     sim->pos = 30.0;
     sim->side_b = side_b;
-    sim->scale = 1.0;
+    sim->scale = 1.0 / JIGA_MS_PER_U; /* rates are per 254 ms hold; a hold is 254 * JIGA_MS_PER_U ms */
 }
 
 static void test_triflex(void)
@@ -828,7 +832,7 @@ static void test_triflex(void)
     {
         tf_sim_init(&sim, side == 1);
         jiga_triflex_init(&t, def);
-        tf_run(&sim, &t, 60000, 0, &res);
+        tf_run(&sim, &t, SIM_MS_SHORT, 0, &res);
         CHECK(res.state == JIGA_RUN_PASS && res.reason == JIGA_FAIL_NONE);
         CHECK(res.stop_ok);
         CHECK(!res.bad_cmd);
@@ -836,14 +840,15 @@ static void test_triflex(void)
         /* No motor bit before the ready time after the first response. */
         CHECK(res.first_resp_ms != 0 && res.first_motor_ms >= res.first_resp_ms + JIGA_TRIFLEX_READY_MS);
         /* 3 cycles of 7 rows of 254 ms plus the ready phase: a plausible duration. */
-        CHECK(res.end_ms >= JIGA_TRIFLEX_READY_MS + 3 * 7 * 254 && res.end_ms < JIGA_TRIFLEX_READY_MS + 3 * 7 * 300);
+        CHECK(res.end_ms >= JIGA_TRIFLEX_READY_MS + 3 * 7 * 254 * JIGA_MS_PER_U &&
+              res.end_ms < JIGA_TRIFLEX_READY_MS + 3 * 7 * 300 * JIGA_MS_PER_U);
     }
 
     /* Encoder frozen with the motor commanded: watchdog after 5 s. */
     tf_sim_init(&sim, false);
     sim.freeze = true;
     jiga_triflex_init(&t, def);
-    tf_run(&sim, &t, 60000, 0, &res);
+    tf_run(&sim, &t, SIM_MS_SHORT, 0, &res);
     CHECK(res.state == JIGA_RUN_FAIL && res.reason == JIGA_FAIL_ENC_NO_PULSE && res.stop_ok);
     CHECK(res.end_ms >= JIGA_TRIFLEX_READY_MS + JIGA_TRIFLEX_ENC_STALL_MS &&
           res.end_ms < JIGA_TRIFLEX_READY_MS + JIGA_TRIFLEX_ENC_STALL_MS + 500);
@@ -852,16 +857,16 @@ static void test_triflex(void)
     tf_sim_init(&sim, false);
     sim.wiggle = true;
     jiga_triflex_init(&t, def);
-    tf_run(&sim, &t, 60000, 0, &res);
+    tf_run(&sim, &t, SIM_MS_SHORT, 0, &res);
     CHECK(res.state == JIGA_RUN_FAIL && res.reason == JIGA_FAIL_WINDOW_TIMEOUT && res.stop_ok);
-    CHECK(res.end_ms >= JIGA_TRIFLEX_READY_MS + JIGA_TRIFLEX_HOLD_U + JIGA_TRIFLEX_WINDOW_TIMEOUT_MS);
-    CHECK(res.end_ms < JIGA_TRIFLEX_READY_MS + JIGA_TRIFLEX_HOLD_U + JIGA_TRIFLEX_WINDOW_TIMEOUT_MS + 500);
+    CHECK(res.end_ms >= JIGA_TRIFLEX_READY_MS + JIGA_TRIFLEX_HOLD_U * JIGA_MS_PER_U + JIGA_TRIFLEX_WINDOW_TIMEOUT_MS);
+    CHECK(res.end_ms < JIGA_TRIFLEX_READY_MS + JIGA_TRIFLEX_HOLD_U * JIGA_MS_PER_U + JIGA_TRIFLEX_WINDOW_TIMEOUT_MS + 500);
 
     /* The side flips after START was marked on the other side: STOP does not accept it. */
     tf_sim_init(&sim, false);
-    sim.flip_at_ms = JIGA_TRIFLEX_READY_MS + 300;
+    sim.flip_at_ms = JIGA_TRIFLEX_READY_MS + 300 * JIGA_MS_PER_U;
     jiga_triflex_init(&t, def);
-    tf_run(&sim, &t, 60000, 0, &res);
+    tf_run(&sim, &t, SIM_MS_SHORT, 0, &res);
     CHECK(res.state == JIGA_RUN_FAIL && res.stop_ok);
 
     /* Side marks are per cycle: cycle 1 runs on side A, cycle 2 starts on side B (START marks B)
@@ -870,7 +875,7 @@ static void test_triflex(void)
     tf_sim_init(&sim, false);
     sim.cycle_flip = true;
     jiga_triflex_init(&t, def);
-    tf_run(&sim, &t, 60000, 0, &res);
+    tf_run(&sim, &t, SIM_MS_SHORT, 0, &res);
     CHECK(sim.flip_state == 2);
     CHECK(res.state == JIGA_RUN_FAIL && res.reason == JIGA_FAIL_WINDOW_TIMEOUT && res.stop_ok);
     CHECK(res.out.cycle == 1);
@@ -879,7 +884,7 @@ static void test_triflex(void)
     tf_sim_init(&sim, false);
     sim.silent = true;
     jiga_triflex_init(&t, def);
-    tf_run(&sim, &t, 60000, 0, &res);
+    tf_run(&sim, &t, SIM_MS_SHORT, 0, &res);
     CHECK(res.state == JIGA_RUN_FAIL && res.reason == JIGA_FAIL_NO_RESPONSE && res.stop_ok);
     CHECK(res.end_ms >= JIGA_TRIFLEX_RESP_TIMEOUT_MS && res.end_ms < JIGA_TRIFLEX_RESP_TIMEOUT_MS + 50);
     CHECK(res.first_motor_ms == 0);
@@ -887,30 +892,30 @@ static void test_triflex(void)
     /* Abort mid-run, in the ready phase and in a row. */
     tf_sim_init(&sim, false);
     jiga_triflex_init(&t, def);
-    tf_run(&sim, &t, 60000, 1000, &res);
+    tf_run(&sim, &t, SIM_MS_SHORT, 1000, &res);
     CHECK(res.state == JIGA_RUN_FAIL && res.reason == JIGA_FAIL_ABORTED && res.stop_ok && res.first_motor_ms == 0);
     tf_sim_init(&sim, true);
     jiga_triflex_init(&t, def);
-    tf_run(&sim, &t, 60000, 3000, &res);
+    tf_run(&sim, &t, SIM_MS_SHORT, 3000, &res);
     CHECK(res.state == JIGA_RUN_FAIL && res.reason == JIGA_FAIL_ABORTED && res.stop_ok && res.first_motor_ms != 0);
 
     /* Total limit override. */
     tf_sim_init(&sim, false);
     jiga_triflex_init(&t, def);
     t.total_limit_ms = 3000;
-    tf_run(&sim, &t, 60000, 0, &res);
+    tf_run(&sim, &t, SIM_MS_SHORT, 0, &res);
     CHECK(res.state == JIGA_RUN_FAIL && res.reason == JIGA_FAIL_TOTAL_TIMEOUT && res.stop_ok);
     CHECK(res.end_ms >= 3000 && res.end_ms < 3050);
 
     /* Computed total limit is above the nominal duration and finite. */
     jiga_triflex_init(&t, def);
-    CHECK(t.total_limit_ms > JIGA_TRIFLEX_READY_MS + 3 * 7 * 254 + JIGA_TOTAL_MARGIN_MS);
+    CHECK(t.total_limit_ms > JIGA_TRIFLEX_READY_MS + 3 * 7 * 254 * JIGA_MS_PER_U + JIGA_TOTAL_MARGIN_MS);
 
     /* Restart after a run resets the state but keeps overrides. */
     tf_sim_init(&sim, false);
     jiga_triflex_init(&t, def);
     t.resp_timeout_ms = 500;
-    tf_run(&sim, &t, 60000, 0, &res);
+    tf_run(&sim, &t, SIM_MS_SHORT, 0, &res);
     CHECK(res.state == JIGA_RUN_PASS && t.resp_timeout_ms == 500);
 
     /* Responses of another family are ignored, and none are taken after the end. */
@@ -952,7 +957,7 @@ static void test_triflex_connect(void)
         tf_sim_init(&sim, side == 1);
         sim.set20 = true;
         jiga_triflex_init(&t, def);
-        tf_run(&sim, &t, 60000, 0, &res);
+        tf_run(&sim, &t, SIM_MS_SHORT, 0, &res);
         CHECK(res.state == JIGA_RUN_PASS && res.reason == JIGA_FAIL_NONE);
         CHECK(res.stop_ok && !res.bad_cmd && res.out.cycle == 3);
         CHECK(res.first_resp_ms != 0 && res.first_motor_ms >= res.first_resp_ms + JIGA_TRIFLEX_READY_MS);
@@ -963,7 +968,7 @@ static void test_triflex_connect(void)
     sim.set20 = true;
     sim.freeze = true;
     jiga_triflex_init(&t, def);
-    tf_run(&sim, &t, 60000, 0, &res);
+    tf_run(&sim, &t, SIM_MS_SHORT, 0, &res);
     CHECK(res.state == JIGA_RUN_FAIL && res.reason == JIGA_FAIL_ENC_NO_PULSE && res.stop_ok);
 
     /* Stall in the HIGHsp-only reverse row (0x10): the Prog counts it as motor. */
@@ -972,7 +977,7 @@ static void test_triflex_connect(void)
     sim.set20 = true;
     sim.stall_cmd = 0x10;
     jiga_triflex_init(&t, def);
-    tf_run(&sim, &t, 60000, 0, &res);
+    tf_run(&sim, &t, SIM_MS_SHORT, 0, &res);
     CHECK(res.state == JIGA_RUN_FAIL && res.reason == JIGA_FAIL_ENC_NO_PULSE && res.stop_ok);
 }
 
@@ -1002,7 +1007,7 @@ static void test_triflex_facility(void)
             sim.id = 'L';
             sim.resp_len = lens[li];
             jiga_triflex_init(&t, def);
-            tf_run(&sim, &t, 60000, 0, &res);
+            tf_run(&sim, &t, SIM_MS_SHORT, 0, &res);
             CHECK(res.state == JIGA_RUN_PASS && res.reason == JIGA_FAIL_NONE);
             CHECK(res.stop_ok && !res.bad_cmd && res.out.cycle == 3);
             CHECK(res.out.stop[0].id == 'L');
@@ -1017,7 +1022,7 @@ static void test_triflex_facility(void)
     sim.resp_id = 'P';
     sim.resp_len = 19;
     jiga_triflex_init(&t, def);
-    tf_run(&sim, &t, 60000, 0, &res);
+    tf_run(&sim, &t, SIM_MS_SHORT, 0, &res);
     CHECK(res.state == JIGA_RUN_PASS && res.stop_ok && !res.bad_cmd);
 
     /* Encoder frozen: watchdog. */
@@ -1026,7 +1031,7 @@ static void test_triflex_facility(void)
     sim.id = 'L';
     sim.freeze = true;
     jiga_triflex_init(&t, def);
-    tf_run(&sim, &t, 60000, 0, &res);
+    tf_run(&sim, &t, SIM_MS_SHORT, 0, &res);
     CHECK(res.state == JIGA_RUN_FAIL && res.reason == JIGA_FAIL_ENC_NO_PULSE && res.stop_ok);
 }
 /* ---------------- jiga_models ---------------- */

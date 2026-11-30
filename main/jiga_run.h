@@ -13,9 +13,12 @@
 
 /* Real duration of the jig's wait unit "U". The original firmware counts main
  * loop turns (~15 per U), so the real value is not known. CALIBRATE ON THE
- * BENCH (open question J6): the Legero cycle is ~4150 U. */
+ * BENCH (open question J6): the Legero cycle is ~4150 U (~12600 U per run).
+ * Rough observation: the original jig takes about 1 min on a Legero, which
+ * suggests ~5 ms per U. A note in the docs quotes "1000U = 5 s" from the jig
+ * source, not verified. Measure the 1000U motor-on hold with a Saleae. */
 #ifndef JIGA_MS_PER_U
-#define JIGA_MS_PER_U 1
+#define JIGA_MS_PER_U 5
 #endif
 
 /* Margin added to the computed total run limit. */

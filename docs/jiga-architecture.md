@@ -348,19 +348,19 @@ side B down from 65535):
 | Triflex hold | `JIGA_TRIFLEX_HOLD_U` (254 U) per row | `jiga_triflex.h` |
 | Window timeout | `JIGA_TRIFLEX_WINDOW_TIMEOUT_MS`, 10000 ms past the hold, placeholder (J11) | `jiga_triflex.h` |
 | Encoder stall watchdog | `JIGA_TRIFLEX_ENC_STALL_MS`, 5000 ms without an encoder change on a row that commands the motor | `jiga_triflex.h` |
-| `JIGA_MS_PER_U` | 1 ms, a placeholder to calibrate on the bench (J6) | `jiga_run.h` |
+| `JIGA_MS_PER_U` | 5 ms, from a rough observation (Legero run of about 1 min on the original jig), to calibrate on the bench (J6) | `jiga_run.h` |
 | `JIGA_TOTAL_MARGIN_MS` | 10000 ms added to every total limit | `jiga_run.h` |
 | Link task | name `jiga_link`, priority 12 (`LINK_TASK_PRIO`), stack 4096 bytes (`LINK_TASK_STACK`), created on the first run and kept | `jiga_link.c` |
 
 Total run limit (computed in each stepper's `init`, can be overridden after init). With
-`JIGA_MS_PER_U` = 1:
+`JIGA_MS_PER_U` = 5:
 
 - Pop: `(sum(cycle hold_u) * cycles + sum(final hold_u)) * JIGA_MS_PER_U + JIGA_TOTAL_MARGIN_MS`.
-  Legero and Hibrida / Axis: (4150 * 3 + 150) = 12600 U, 22600 ms. SP: (10100 * 3 + 150) = 30450 U,
-  40450 ms.
+  Legero and Hibrida / Axis: (4150 * 3 + 150) = 12600 U, 73000 ms. SP: (10100 * 3 + 150) = 30450 U,
+  162250 ms.
 - Triflex: `rows * JIGA_TRIFLEX_HOLD_U * cycles * JIGA_MS_PER_U + JIGA_TRIFLEX_READY_MS + cycles *
   guard_rows * JIGA_TRIFLEX_WINDOW_TIMEOUT_MS + JIGA_TOTAL_MARGIN_MS`. Every Triflex test has 7 rows,
-  4 guard rows and 3 cycles: 5334 + 2000 + 120000 + 10000 = 137334 ms.
+  4 guard rows and 3 cycles: 26670 + 2000 + 120000 + 10000 = 158670 ms.
 
 Failure texts (`jiga_fail_str()`): `encoder did not change with the motor on` (Pop stuck check),
 `no response from the product`, `config command not answered with OK`,
