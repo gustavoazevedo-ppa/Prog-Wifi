@@ -942,10 +942,10 @@ bool preset_server_macro_run_finish(preset_macro_result_t r)
         else
         {
             static const char *const texts[] = {
-                [PRESET_MACRO_NOT_READY] = "macro: central not ready",
-                [PRESET_MACRO_SILENT] = "macro: central went silent",
-                [PRESET_MACRO_PROTOCOL] = "macro: protocol error",
-                [PRESET_MACRO_UNAVAILABLE] = "macro: selector unavailable",
+                [PRESET_MACRO_NOT_READY] = "macro: central nao pronta",
+                [PRESET_MACRO_SILENT] = "macro: central parou de responder",
+                [PRESET_MACRO_PROTOCOL] = "macro: erro de protocolo",
+                [PRESET_MACRO_UNAVAILABLE] = "macro: seletor indisponivel",
             };
             s_state.status = ST_ERROR;
             add_msg(&s_state, "%s", texts[(int)r >= PRESET_MACRO_NOT_READY && (int)r <= PRESET_MACRO_UNAVAILABLE ? r : PRESET_MACRO_UNAVAILABLE]);
@@ -974,7 +974,7 @@ static void jiga_run_done(bool pass, const char *reason)
         else
         {
             s_state.status = ST_ERROR;
-            add_msg(&s_state, "jig test failed: %s", reason != NULL ? reason : "unknown");
+            add_msg(&s_state, "teste da jiga falhou: %s", reason != NULL ? reason : "desconhecido");
         }
     }
     xSemaphoreGive(s_lock);
@@ -1034,13 +1034,13 @@ static esp_err_t iniciar_process(httpd_req_t *req, job_t *job, iniciar_tmp_t *tm
     /* --- Parse body --- */
     if (read_body(req, tmp->body, sizeof(tmp->body)) < 0)
     {
-        return send_bad_request(req, NULL, "empty, unreadable or too large body");
+        return send_bad_request(req, NULL, "corpo vazio, ilegivel ou muito grande");
     }
     cJSON *root = cJSON_Parse(tmp->body);
     if (root == NULL || !cJSON_IsObject(root))
     {
         cJSON_Delete(root);
-        return send_bad_request(req, NULL, "invalid JSON");
+        return send_bad_request(req, NULL, "JSON invalido");
     }
 
     /* id: number or numeric string (echoed back with the same type) */
@@ -1059,7 +1059,7 @@ static esp_err_t iniciar_process(httpd_req_t *req, job_t *job, iniciar_tmp_t *tm
         {
             cJSON_Delete(root);
             st->id_str[0] = '\0';
-            return send_bad_request(req, st, "id must be a number or numeric string");
+            return send_bad_request(req, st, "id deve ser um numero ou texto numerico");
         }
         memmove(st->id_str, t, strlen(t) + 1);
         st->id_is_string = true;
@@ -1067,7 +1067,7 @@ static esp_err_t iniciar_process(httpd_req_t *req, job_t *job, iniciar_tmp_t *tm
     else
     {
         cJSON_Delete(root);
-        return send_bad_request(req, NULL, "missing id");
+        return send_bad_request(req, NULL, "id ausente");
     }
 
     get_str_field(root, "produto", tmp->produto, sizeof(tmp->produto));
@@ -1082,18 +1082,18 @@ static esp_err_t iniciar_process(httpd_req_t *req, job_t *job, iniciar_tmp_t *tm
     bool has_caminho = job->caminho[0] != '\0';
     if (has_caminho && strncasecmp(job->caminho, "http://", 7) != 0 && strncasecmp(job->caminho, "https://", 8) != 0)
     {
-        return send_bad_request(req, st, "caminho must start with http:// or https://");
+        return send_bad_request(req, st, "caminho deve comecar com http:// ou https://");
     }
     if (segment_unsafe(job->cliente) || segment_unsafe(job->estado))
     {
-        return send_bad_request(req, st, "cliente/estado contain invalid characters");
+        return send_bad_request(req, st, "cliente/estado contem caracteres invalidos");
     }
     size_t clen = strlen(job->caminho);
     if (has_caminho && job->caminho[clen - 1] != '/')
     {
         if (clen + 1 >= sizeof(job->caminho))
         {
-            return send_bad_request(req, st, "caminho too long");
+            return send_bad_request(req, st, "caminho muito longo");
         }
         job->caminho[clen] = '/';
         job->caminho[clen + 1] = '\0';
@@ -1108,10 +1108,10 @@ static esp_err_t iniciar_process(httpd_req_t *req, job_t *job, iniciar_tmp_t *tm
     case BEGIN_OK:
         break;
     case BEGIN_SELECTOR_BUSY:
-        return reject_busy(req, tmp, st, "selector in use, try again later",
+        return reject_busy(req, tmp, st, "seletor em uso, tente novamente mais tarde",
                            "POST /iniciar rejected (409): selector in use (Prog menu is transparent)");
     case BEGIN_ADMIN_BUSY:
-        return reject_busy(req, tmp, st, "firmware update in progress, try again later",
+        return reject_busy(req, tmp, st, "atualizacao de firmware em andamento, tente novamente mais tarde",
                            "POST /iniciar rejected (409): firmware update / restart in progress");
     default: /* BEGIN_RUN_ACTIVE: tmp->other holds the run in progress */
         ESP_LOGW(TAG, "POST /iniciar rejected (409): a run is already in progress");
@@ -1142,7 +1142,7 @@ static esp_err_t iniciar_process(httpd_req_t *req, job_t *job, iniciar_tmp_t *tm
     }
 
     st->status = ST_ERROR;
-    add_msg(st, "could not schedule the run");
+    add_msg(st, "nao foi possivel agendar o teste");
     state_commit(st);
     ESP_LOGE(TAG, "could not schedule run %s", idtxt);
     hist_end(s_req_seq, 500, PRESET_LVL_NA, 0, false, 0);
@@ -1168,7 +1168,7 @@ static esp_err_t iniciar_post_handler(httpd_req_t *req)
         hist_end(s_req_seq, 500, PRESET_LVL_NA, 0, false, 0);
         http_log_set_status(req, "500 Internal Server Error");
         httpd_resp_set_type(req, "application/json");
-        return httpd_resp_send(req, "{\"id\":0,\"status\":3,\"message\":[\"out of memory\"]}", HTTPD_RESP_USE_STRLEN);
+        return httpd_resp_send(req, "{\"id\":0,\"status\":3,\"message\":[\"memoria insuficiente\"]}", HTTPD_RESP_USE_STRLEN);
     }
 
     bool handed_off = false;
@@ -1236,11 +1236,11 @@ static void run_job(job_t *job)
             }
             else if (sel.status != JIGA_SEL_OK)
             {
-                refuse = sel.msg[0] != '\0' ? sel.msg : "jig test refused";
+                refuse = sel.msg[0] != '\0' ? sel.msg : "teste da jiga recusado";
             }
             else if (!jiga_link_supports(sel.test))
             {
-                refuse = "no jig test for this model";
+                refuse = "sem teste da jiga para este modelo";
             }
         }
         if (refuse == NULL)
@@ -1250,7 +1250,7 @@ static void run_job(job_t *job)
         }
         if (refuse == NULL && !jiga_link_start(sel.test, jiga_run_done))
         {
-            refuse = "jig link unavailable";
+            refuse = "link da jiga indisponivel";
         }
         if (refuse != NULL)
         {
@@ -1292,7 +1292,7 @@ static void run_job(job_t *job)
         free(ctx.buf);
         free(clean);
         st.status = ST_ERROR;
-        add_msg(&st, "out of memory");
+        add_msg(&st, "memoria insuficiente");
         state_commit(&st);
         ESP_LOGE(TAG, "out of memory for preset buffers");
         job_finish(job, "500 Internal Server Error", &st);
@@ -1314,7 +1314,7 @@ static void run_job(job_t *job)
         }
         else if (code == 404)
         {
-            add_msg(&st, "%s: not found (404)", urls[i]);
+            add_msg(&st, "%s: nao encontrado (404)", urls[i]);
             ESP_LOGI(TAG, "preset %s -> 404, trying next", urls[i]);
         }
         else if (code == 200 && !ctx.overflow)
@@ -1330,12 +1330,12 @@ static void run_job(job_t *job)
             {
                 macro_too_large = true;
                 /* A leading '#' means a macro file, not hex: report it as an invalid macro */
-                add_msg(&st, "%s: preset file is not a valid macro (too large, max %d bytes)", urls[i],
+                add_msg(&st, "%s: arquivo de preset nao e uma macro valida (muito grande, max %d bytes)", urls[i],
                         SELECTOR_MACRO_MAX);
             }
             else if (code == 200)
             {
-                add_msg(&st, "%s: file too large (max %d hex chars)", urls[i], PRESET_MAX_HEX_CHARS);
+                add_msg(&st, "%s: arquivo muito grande (max %d caracteres hex)", urls[i], PRESET_MAX_HEX_CHARS);
             }
             else
             {
@@ -1382,12 +1382,12 @@ static void run_job(job_t *job)
         st.status = ST_ERROR;
         if (lr == PRESET_LOAD_BAD_MACRO)
         {
-            add_msg(&st, "preset file is not a valid macro");
+            add_msg(&st, "arquivo de preset nao e uma macro valida");
             ESP_LOGW(TAG, "run %.0f failed: invalid macro (validator result %d)", st.id_num, (int)mres);
         }
         else
         {
-            add_msg(&st, "preset file is not valid hex");
+            add_msg(&st, "arquivo de preset nao e hex valido");
             ESP_LOGW(TAG, "run %.0f failed: invalid hex content", st.id_num);
         }
         state_commit(&st);
@@ -1424,7 +1424,7 @@ static void run_job(job_t *job)
         {
             st.status = ST_ERROR;
             st.msg_count = 0;
-            add_msg(&st, "macro: selector unavailable");
+            add_msg(&st, "macro: seletor indisponivel");
             state_commit(&st);
             ESP_LOGW(TAG, "run %.0f failed: selector bridge not running", st.id_num);
             job_finish(job, "500 Internal Server Error", &st);

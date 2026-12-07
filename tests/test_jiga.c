@@ -934,7 +934,7 @@ static void test_triflex(void)
         CHECK(out.stop_len == 1 && out.stop[0].cmd1 == 0);
     }
     CHECK(jiga_fail_str(JIGA_FAIL_ENC_NO_PULSE)[0] != '\0');
-    CHECK(strcmp(jiga_fail_str(JIGA_FAIL_WINDOW_TIMEOUT), "encoder did not reach the expected position window in time") == 0);
+    CHECK(strcmp(jiga_fail_str(JIGA_FAIL_WINDOW_TIMEOUT), "encoder nao atingiu a janela de posicao esperada a tempo") == 0);
 }
 /* Connect: id 'C', set 20 (banner path of the original). */
 static void test_triflex_connect(void)
@@ -1088,12 +1088,12 @@ static void test_models(void)
 
     jiga_models_select_ex("TRIFLEX CONNECT v2.34", "12346", true, &s);
     CHECK(s.status == JIGA_SEL_REFUSE_MISMATCH);
-    CHECK(strcmp(s.msg, "produto 12346 expects model LEGERO_V2, central shows "
+    CHECK(strcmp(s.msg, "produto 12346 espera o modelo LEGERO_V2, central mostra "
                         "\"TRIFLEX CONNECT v2.34\" (CONNECT)") == 0);
 
     jiga_models_select_ex("AGILITY LEGERO  V2.4", "12399", true, &s);
     CHECK(s.status == JIGA_SEL_NOTE_UNLISTED && s.test == JIGA_TEST_LEGERO);
-    CHECK(strcmp(s.msg, "produto 12399 not in table, test chosen by pop-up only") == 0);
+    CHECK(strcmp(s.msg, "produto 12399 fora da tabela, teste escolhido somente pelo pop-up") == 0);
 
     jiga_models_select_ex("AGILITY LEGERO  V2.4", "", true, &s);
     CHECK(s.status == JIGA_SEL_OK);
@@ -1134,7 +1134,7 @@ static void test_models(void)
     jiga_models_select_ex("AGILITY CANCELA V1.3", NULL, false, &s);
     CHECK(s.status == JIGA_SEL_REFUSE_NO_TEST && s.test == JIGA_TEST_STUB);
     CHECK(s.model == JIGA_MODEL_CANCELA_V1 && s.family == JIGA_FAMILY_POP);
-    CHECK(strcmp(s.msg, "model CANCELA_V1: jig test not implemented yet (stub)") == 0);
+    CHECK(strcmp(s.msg, "modelo CANCELA_V1: teste da jiga ainda nao implementado (stub)") == 0);
     jiga_models_select_ex("AGILITY CANCELA V1.6", "12346", false, &s);
     CHECK(s.status == JIGA_SEL_REFUSE_NO_TEST && s.test == JIGA_TEST_STUB);
     CHECK(jiga_models_from_popup("AGILITY CANCELA V1.2") == JIGA_MODEL_UNKNOWN);
@@ -1185,7 +1185,7 @@ static void test_models(void)
     /* Different tests still refuse, in the same family and across families. */
     jiga_models_select_ex("AGILITY SP V1.1", "12347", true, &s);
     CHECK(s.status == JIGA_SEL_REFUSE_MISMATCH);
-    CHECK(strcmp(s.msg, "produto 12347 expects model AGILITY_HIBRIDA, central shows "
+    CHECK(strcmp(s.msg, "produto 12347 espera o modelo AGILITY_HIBRIDA, central mostra "
                         "\"AGILITY SP V1.1\" (AGILITY_SP)") == 0);
     jiga_models_select_ex("TRIFLEX CONNECT V2.0", "12348", true, &s);
     CHECK(s.status == JIGA_SEL_REFUSE_MISMATCH);

@@ -10,8 +10,10 @@
 
 // #define WIFI_SSID "PED-TESTES"
 // #define WIFI_PASS "74gu19u0Du"
-#define WIFI_SSID "PPA_Alarme"
-#define WIFI_PASS "pp@wifi123"
+// #define WIFI_SSID "PPA_Alarme"
+// #define WIFI_PASS "pp@wifi123"
+#define WIFI_SSID "PPA-MINAS"
+#define WIFI_PASS "ppalegero"
 #define WIFI_ENABLED 1 // 1 = Wi-Fi on, 0 = Wi-Fi disabled (driver never started, Ethernet only)
 #define WIFI_MAX_RETRY 1
 #define WIFI_RECONNECT_DELAY_MS 1000 // Base delay for the first delayed reconnect attempt

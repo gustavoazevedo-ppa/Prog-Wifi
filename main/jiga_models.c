@@ -76,6 +76,7 @@ static const popup_row_t s_popups[] = {
     /* Axis first: the first prefix match wins. The pop-up text is unconfirmed (J13). */
     { "TRIFLEX FACILITY AXIS", JIGA_MODEL_FACILITY_AXIS },
     { "TRIFLEX FACILITY",    JIGA_MODEL_FACILITY     },
+    { "POP CONNECT",    JIGA_MODEL_LEGERO_V2     },
 };
 
 /*
@@ -301,7 +302,7 @@ void jiga_models_select_ex(const char *popup, const char *produto, bool check_pr
     if (out->model == JIGA_MODEL_UNKNOWN)
     {
         out->status = JIGA_SEL_REFUSE_POPUP_UNKNOWN;
-        snprintf(out->msg, sizeof(out->msg), "central pop-up \"%.63s\" not recognised", text);
+        snprintf(out->msg, sizeof(out->msg), "pop-up da central \"%.63s\" nao reconhecido", text);
         return;
     }
     row = find_model(out->model);
@@ -328,13 +329,13 @@ void jiga_models_select_ex(const char *popup, const char *produto, bool check_pr
             {
                 out->status = JIGA_SEL_NOTE_UNLISTED;
                 snprintf(out->msg, sizeof(out->msg),
-                         "produto %s not in table, test chosen by pop-up only", code);
+                         "produto %s fora da tabela, teste escolhido somente pelo pop-up", code);
             }
             else if (!same_test(expected, out->model))
             {
                 out->status = JIGA_SEL_REFUSE_MISMATCH;
                 snprintf(out->msg, sizeof(out->msg),
-                         "produto %s expects model %s, central shows \"%.63s\" (%s)", code,
+                         "produto %s espera o modelo %s, central mostra \"%.63s\" (%s)", code,
                          jiga_model_name(expected), text, row->name);
                 return;
             }
@@ -344,12 +345,12 @@ void jiga_models_select_ex(const char *popup, const char *produto, bool check_pr
     if (row->test == JIGA_TEST_STUB)
     {
         out->status = JIGA_SEL_REFUSE_NO_TEST;
-        snprintf(out->msg, sizeof(out->msg), "model %s: jig test not implemented yet (stub)", row->name);
+        snprintf(out->msg, sizeof(out->msg), "modelo %s: teste da jiga ainda nao implementado (stub)", row->name);
     }
     else if (row->test == JIGA_TEST_NONE)
     {
         out->status = JIGA_SEL_REFUSE_NO_TEST;
-        snprintf(out->msg, sizeof(out->msg), "model %s has no jig test implemented", row->name);
+        snprintf(out->msg, sizeof(out->msg), "modelo %s sem teste da jiga implementado", row->name);
     }
 }
 

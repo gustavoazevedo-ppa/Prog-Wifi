@@ -7,22 +7,22 @@ const char *jiga_fail_str(jiga_fail_t reason)
     switch (reason)
     {
     case JIGA_FAIL_NONE:
-        return "none";
+        return "nenhum";
     case JIGA_FAIL_ENC_STUCK:
-        return "encoder did not change with the motor on";
+        return "encoder nao mudou com o motor ligado";
     case JIGA_FAIL_NO_RESPONSE:
-        return "no response from the product";
+        return "sem resposta do produto";
     case JIGA_FAIL_CONFIG_NOT_OK:
-        return "config command not answered with OK";
+        return "comando de configuracao sem resposta OK";
     case JIGA_FAIL_TOTAL_TIMEOUT:
-        return "total run time limit exceeded";
+        return "tempo total do teste excedido";
     case JIGA_FAIL_ABORTED:
-        return "aborted";
+        return "abortado";
     case JIGA_FAIL_ENC_NO_PULSE:
-        return "motor commanded but the encoder did not change for 5 s";
+        return "motor acionado, mas o encoder nao mudou por 5 s";
     case JIGA_FAIL_WINDOW_TIMEOUT:
-        return "encoder did not reach the expected position window in time";
+        return "encoder nao atingiu a janela de posicao esperada a tempo";
     default:
-        return "unknown";
+        return "desconhecido";
     }
 }
