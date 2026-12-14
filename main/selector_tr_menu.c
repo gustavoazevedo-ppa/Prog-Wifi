@@ -9,6 +9,9 @@
  * gate is closed, so the central keeps sending its start screen (the pop-up), which is stored here.
  * [ENTER CENTRAL] opens the gate. Every arrival in MENU runs the reset procedure: no replies until
  * the central shows its stored pop-up again, POPUP_RESET_WAIT_MS at most.
+ * Ethernet addressing: the Ethernet IP page shows the addressing tag (DHCP / AUTOIP / STATIC), the
+ * [ETH NETWORK] entry opens an edit session (sub-state of MENU: mode, IP, mask, gateway, DNS1, DNS2,
+ * Apply; nothing is saved before Apply) and [ETH TO DHCP] switches back to DHCP after a confirm.
  * Design: docs/selector-bridge-design.md section 7c.
  */
 
@@ -27,6 +30,8 @@
 #include "preset_server.h"
 #include "selector_keys.h"
 #include "selector_macro.h"
+#include "eth_netcfg.h"
+#include "ip_editor.h"
 #include "selector_tr_menu.h"
 
 #define TAG "SEL_MENU"
@@ -40,6 +45,9 @@
 #define STORE_RETRY_TICKS 100    // a recorded macro that could not be stored is retried this many ticks (about 1 s)
 #define RUN_COPY_RETRY_TICKS 100 // the macro of a /iniciar run that could not be copied is retried this many ticks (about 1 s)
 #define MACRO_RESULT_SHOW_MS 5000 // how long the result page (MACRO OK / MACRO FAIL) shows, or until a key
+#define NET_EDIT_IDLE_MS 30000   // the Ethernet edit session is cancelled after this long without a key
+#define NET_CONFIRM_MS 5000      // [ETH TO DHCP]: the second PLUS must come within this time
+#define NET_MSG_MS 2000          // how long SAVED / FAILED / BUSY / DHCP SET shows on the entry page
 
 // Menu pages: the project page, the three entries, then the IP and MAC pages
 #define PAGE_PROJECT 0
@@ -47,6 +55,19 @@
 #define PAGE_RECORD 2
 #define PAGE_REPLAY 3
 #define PAGE_IFACE_FIRST 4
+// After the interface pages (only when Ethernet is enabled): [ETH NETWORK] and [ETH TO DHCP], see page_eth_net()
+
+// Sub-pages of the [ETH NETWORK] edit session
+typedef enum
+{
+    NET_SUB_MODE = 0,
+    NET_SUB_IP,
+    NET_SUB_MASK,
+    NET_SUB_GW,
+    NET_SUB_DNS1,
+    NET_SUB_DNS2,
+    NET_SUB_APPLY
+} net_sub_t;
 
 typedef enum
 {
@@ -88,6 +109,24 @@ static struct
     bool dirty;            // the screen must be emitted again
     char last_l1[SELECTOR_LCD_COLS + 1];
     char last_l2[SELECTOR_LCD_COLS + 1];
+
+    // [ETH NETWORK] edit session (nothing is saved until Apply), [ETH TO DHCP] confirm and the
+    // short result text shown on those two entry pages
+    struct
+    {
+        bool active;
+        net_sub_t sub;
+        eth_netcfg_t cfg; // working copy, host byte order
+        ip_editor_t ed;   // editor of the current address field
+        bool blink;       // the cursor digit shows as _ on this redraw
+        uint32_t last_key_ms;
+    } net;
+    bool dhcp_confirm;
+    uint32_t dhcp_confirm_ms;
+    bool msg_active;
+    int msg_page;
+    char msg[SELECTOR_LCD_COLS + 1];
+    uint32_t msg_ms;
 
     // Pop-up store and reset procedure
     char popup[SELECTOR_MACRO_POPUP_MAX]; // the central's start screen, normalized
@@ -178,7 +217,23 @@ static void emit_keys(uint8_t pressed)
 
 static int page_count(void)
 {
-    return PAGE_IFACE_FIRST + (wifi_is_enabled() ? 2 : 0) + (ethernet_is_enabled() ? 2 : 0);
+    return PAGE_IFACE_FIRST + (wifi_is_enabled() ? 2 : 0) + (ethernet_is_enabled() ? 4 : 0);
+}
+
+// Page of [ETH NETWORK] (-1 when Ethernet is disabled); [ETH TO DHCP] follows it
+static int page_eth_net(void)
+{
+    return ethernet_is_enabled() ? PAGE_IFACE_FIRST + (wifi_is_enabled() ? 2 : 0) + 2 : -1;
+}
+
+static int page_eth_dhcp(void)
+{
+    return ethernet_is_enabled() ? page_eth_net() + 1 : -1;
+}
+
+static bool is_entry_page(int page)
+{
+    return (page >= PAGE_ENTER && page < PAGE_IFACE_FIRST) || page == page_eth_net() || page == page_eth_dhcp();
 }
 
 // A valid macro is in the scratchpad. The query never blocks for long; on a lock timeout the last
@@ -208,6 +263,10 @@ static bool menu_busy(void)
 // Why a menu entry cannot be used now, or NULL when it can. First match wins.
 static const char *entry_reason(int page)
 {
+    if (page == page_eth_net() || page == page_eth_dhcp())
+    {
+        return menu_busy() ? "BUSY" : NULL;
+    }
     if (page == PAGE_ENTER)
     {
         if (menu_busy())
@@ -309,6 +368,10 @@ static void render_iface(bool wifi, int kind, char *l1, char *l2)
     uint8_t mac[6] = {0};
 
     snprintf(label, sizeof(label), "%s %s", wifi ? "WIFI" : "ETH", kind == 0 ? "IP" : "MAC");
+    if (!wifi && kind == 0)
+    {
+        snprintf(label, sizeof(label), "ETH IP %s", eth_netcfg_tag_text(ethernet_get_tag()));
+    }
     if (kind == 0)
     {
         format_ip(wifi ? wifi_get_netif() : ethernet_get_netif(), value, sizeof(value));
@@ -329,8 +392,111 @@ static void render_iface(bool wifi, int kind, char *l1, char *l2)
     copy_cols(l2, value);
 }
 
+// lwIP address (network byte order, as stored by esp_netif) to host order
+static uint32_t ip_to_host(uint32_t addr)
+{
+    return ((addr & 0xFFu) << 24) | ((addr & 0xFF00u) << 8) | ((addr >> 8) & 0xFF00u) | (addr >> 24);
+}
+
+static uint32_t *net_field(net_sub_t sub)
+{
+    eth_netcfg_t *c = &s_menu.net.cfg;
+    switch (sub)
+    {
+    case NET_SUB_IP:
+        return &c->ip;
+    case NET_SUB_GW:
+        return &c->gw;
+    case NET_SUB_DNS1:
+        return &c->dns1;
+    case NET_SUB_DNS2:
+        return &c->dns2;
+    default:
+        return NULL;
+    }
+}
+
+static void render_net(char *l1, char *l2)
+{
+    const eth_netcfg_t *c = &s_menu.net.cfg;
+    char a[TEXT_LEN];
+    char v[16];
+
+    switch (s_menu.net.sub)
+    {
+    case NET_SUB_MODE:
+        copy_cols(l1, "ETH MODE");
+        copy_cols(l2, c->mode == ETH_NETCFG_STATIC ? "STATIC" : "DHCP");
+        break;
+    case NET_SUB_MASK:
+        eth_netcfg_format(c->mask, v);
+        snprintf(a, sizeof(a), "ETH MASK /%d", eth_netcfg_prefix(c->mask));
+        copy_cols(l1, a);
+        copy_cols(l2, v);
+        break;
+    case NET_SUB_APPLY:
+    {
+        eth_netcfg_err_t err = eth_netcfg_validate(c);
+        snprintf(a, sizeof(a), "APPLY%s",
+                 (err == ETH_NETCFG_OK && c->mode == ETH_NETCFG_STATIC && ethernet_overlaps_wifi(c)) ? " !WIFI" : "");
+        copy_cols(l1, a);
+        copy_cols(l2, err != ETH_NETCFG_OK ? eth_netcfg_err_short(err) : "PLUS=OK MINUS=NO");
+        break;
+    }
+    default:
+    {
+        const char *label = s_menu.net.sub == NET_SUB_IP ? "ETH IP"
+                            : s_menu.net.sub == NET_SUB_GW ? "ETH GATEWAY"
+                            : s_menu.net.sub == NET_SUB_DNS1 ? "ETH DNS1" : "ETH DNS2";
+        bool none = s_menu.net.sub != NET_SUB_IP && ip_editor_get(&s_menu.net.ed) == 0;
+
+        snprintf(a, sizeof(a), "%s%s", label, none ? " NONE" : "");
+        ip_editor_format(&s_menu.net.ed, v);
+        if (s_menu.net.blink)
+        {
+            v[ip_editor_digit_col(&s_menu.net.ed)] = '_';
+        }
+        copy_cols(l1, a);
+        copy_cols(l2, v);
+        break;
+    }
+    }
+}
+
+// Line 2 of [ETH NETWORK] / [ETH TO DHCP]: a recent result, the confirm prompt, or the entry state
+static void render_net_entry(int page, char *l1, char *l2)
+{
+    uint32_t now = selector_bridge_now_ms();
+    const char *reason = entry_reason(page);
+
+    copy_cols(l1, page == page_eth_net() ? "[ETH NETWORK]" : "[ETH TO DHCP]");
+    if (s_menu.msg_active && s_menu.msg_page == page && (uint32_t)(now - s_menu.msg_ms) < NET_MSG_MS)
+    {
+        copy_cols(l2, s_menu.msg);
+    }
+    else if (page == page_eth_dhcp() && s_menu.dhcp_confirm && reason == NULL &&
+             (uint32_t)(now - s_menu.dhcp_confirm_ms) < NET_CONFIRM_MS)
+    {
+        copy_cols(l2, "PLUS=CONFIRM");
+    }
+    else
+    {
+        copy_cols(l2, reason != NULL ? reason : "PLUS = GO");
+    }
+}
+
 static void render_page(int page, char *l1, char *l2)
 {
+    if (s_menu.net.active)
+    {
+        render_net(l1, l2);
+        return;
+    }
+    if (page == page_eth_net() || page == page_eth_dhcp())
+    {
+        render_net_entry(page, l1, l2);
+        return;
+    }
     if (page == PAGE_PROJECT)
     {
         if (s_menu.result_active)
@@ -654,9 +820,242 @@ static void enter_central(uint32_t now_ms)
     selector_bridge_set_reply_gate(true);
 }
 
+// â”€â”€â”€ Ethernet network session â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+static void net_msg(int page, const char *text, uint32_t now_ms)
+{
+    copy_cols(s_menu.msg, text);
+    s_menu.msg_page = page;
+    s_menu.msg_ms = now_ms;
+    s_menu.msg_active = true;
+    s_menu.dirty = true;
+}
+
+static void net_cancel(void)
+{
+    s_menu.net.active = false;
+    s_menu.net.blink = false;
+    s_menu.dirty = true;
+}
+
+static void net_start(uint32_t now_ms)
+{
+    memset(&s_menu.net, 0, sizeof(s_menu.net));
+    ethernet_get_config(&s_menu.net.cfg);
+    s_menu.net.active = true;
+    s_menu.net.sub = NET_SUB_MODE;
+    s_menu.net.last_key_ms = now_ms;
+    s_menu.msg_active = false;
+    s_menu.dirty = true;
+}
+
+// Moves to a sub-page; the editor of an address field starts on its first (or last) digit
+static void net_goto(net_sub_t sub, bool last_digit)
+{
+    uint32_t *f = net_field(sub);
+
+    s_menu.net.sub = sub;
+    s_menu.net.blink = false;
+    if (f != NULL)
+    {
+        ip_editor_set(&s_menu.net.ed, *f);
+        while (last_digit && ip_editor_next(&s_menu.net.ed))
+        {
+        }
+    }
+}
+
+// DHCP mode has only the Mode and Apply pages
+static net_sub_t net_sub_next(void)
+{
+    net_sub_t s = s_menu.net.sub;
+    if (s_menu.net.cfg.mode != ETH_NETCFG_STATIC)
+    {
+        return s == NET_SUB_MODE ? NET_SUB_APPLY : s;
+    }
+    return s < NET_SUB_APPLY ? (net_sub_t)(s + 1) : s;
+}
+
+static net_sub_t net_sub_prev(void)
+{
+    net_sub_t s = s_menu.net.sub;
+    if (s_menu.net.cfg.mode != ETH_NETCFG_STATIC)
+    {
+        return s == NET_SUB_APPLY ? NET_SUB_MODE : s;
+    }
+    return s > NET_SUB_MODE ? (net_sub_t)(s - 1) : s;
+}
+
+static void net_apply(uint32_t now_ms)
+{
+    const char *text;
+
+    if (menu_busy()) // a run may have started since the session began
+    {
+        text = "BUSY";
+    }
+    else if (eth_netcfg_validate(&s_menu.net.cfg) != ETH_NETCFG_OK)
+    {
+        return; // blocked: the Apply page shows why
+    }
+    else
+    {
+        text = ethernet_set_config(&s_menu.net.cfg, 0, NULL) == ETH_SET_OK ? "SAVED" : "FAILED";
+    }
+    net_cancel();
+    net_msg(page_eth_net(), text, now_ms);
+}
+
+static void net_keys(uint8_t edges, uint32_t now_ms)
+{
+    eth_netcfg_t *c = &s_menu.net.cfg;
+    net_sub_t sub = s_menu.net.sub;
+    uint32_t *f = net_field(sub);
+
+    s_menu.net.last_key_ms = now_ms;
+    if (edges == 0)
+    {
+        return;
+    }
+    s_menu.net.blink = false;
+    if (menu_busy())
+    {
+        net_cancel();
+    }
+    else if (sub == NET_SUB_MODE)
+    {
+        if (edges & (SELECTOR_KEY_PLUS | SELECTOR_KEY_MINUS))
+        {
+            c->mode = c->mode == ETH_NETCFG_STATIC ? ETH_NETCFG_DHCP : ETH_NETCFG_STATIC;
+            if (c->mode == ETH_NETCFG_STATIC && c->mask == 0)
+            {
+                esp_netif_ip_info_t info;
+                uint32_t ip = 0;
+                uint32_t mask = 0;
+                esp_netif_t *netif = ethernet_get_netif();
+
+                if (netif != NULL && esp_netif_get_ip_info(netif, &info) == ESP_OK)
+                {
+                    ip = ip_to_host(info.ip.addr);
+                    mask = ip_to_host(info.netmask.addr);
+                }
+                eth_netcfg_defaults_for_static(c, ip, mask);
+                c->mode = ETH_NETCFG_STATIC;
+            }
+        }
+        else if (edges & SELECTOR_KEY_RIGHT)
+        {
+            net_goto(net_sub_next(), false);
+        }
+        else if (edges & SELECTOR_KEY_LEFT)
+        {
+            net_cancel(); // leaves without saving
+        }
+    }
+    else if (f != NULL)
+    {
+        if (edges & SELECTOR_KEY_PLUS)
+        {
+            ip_editor_up(&s_menu.net.ed);
+            *f = ip_editor_get(&s_menu.net.ed);
+        }
+        else if (edges & SELECTOR_KEY_MINUS)
+        {
+            ip_editor_down(&s_menu.net.ed);
+            *f = ip_editor_get(&s_menu.net.ed);
+        }
+        else if (edges & SELECTOR_KEY_RIGHT)
+        {
+            if (!ip_editor_next(&s_menu.net.ed))
+            {
+                net_goto(net_sub_next(), false);
+            }
+        }
+        else if (edges & SELECTOR_KEY_LEFT)
+        {
+            if (!ip_editor_prev(&s_menu.net.ed))
+            {
+                net_goto(net_sub_prev(), true);
+            }
+        }
+    }
+    else if (sub == NET_SUB_MASK)
+    {
+        int p = eth_netcfg_prefix(c->mask);
+        if (edges & (SELECTOR_KEY_PLUS | SELECTOR_KEY_MINUS))
+        {
+            if (p < 8 || p > 30)
+            {
+                p = 24;
+            }
+            p += (edges & SELECTOR_KEY_PLUS) ? 1 : -1;
+            p = p > 30 ? 8 : p < 8 ? 30 : p;
+            c->mask = eth_netcfg_mask_from_prefix(p);
+        }
+        else if (edges & SELECTOR_KEY_RIGHT)
+        {
+            net_goto(net_sub_next(), false);
+        }
+        else if (edges & SELECTOR_KEY_LEFT)
+        {
+            net_goto(net_sub_prev(), true);
+        }
+    }
+    else // NET_SUB_APPLY
+    {
+        if (edges & SELECTOR_KEY_PLUS)
+        {
+            net_apply(now_ms);
+        }
+        else if (edges & SELECTOR_KEY_MINUS)
+        {
+            net_cancel();
+        }
+        else if (edges & SELECTOR_KEY_LEFT)
+        {
+            net_goto(net_sub_prev(), true);
+        }
+    }
+    menu_show(true);
+}
+
+// PLUS on [ETH TO DHCP]: the first press asks, the second within NET_CONFIRM_MS switches
+static void dhcp_pick(uint32_t now_ms)
+{
+    if (s_menu.dhcp_confirm && (uint32_t)(now_ms - s_menu.dhcp_confirm_ms) < NET_CONFIRM_MS)
+    {
+        eth_netcfg_t c;
+        memset(&c, 0, sizeof(c));
+        c.mode = ETH_NETCFG_DHCP;
+        s_menu.dhcp_confirm = false;
+        net_msg(page_eth_dhcp(), ethernet_set_config(&c, 0, NULL) == ETH_SET_OK ? "DHCP SET" : "FAILED", now_ms);
+    }
+    else
+    {
+        s_menu.dhcp_confirm = true;
+        s_menu.dhcp_confirm_ms = now_ms;
+        s_menu.dirty = true;
+    }
+}
+
 // PLUS on a menu entry
 static void menu_pick(uint32_t now_ms)
 {
+    if (s_menu.page == page_eth_net() || s_menu.page == page_eth_dhcp())
+    {
+        if (entry_reason(s_menu.page) == NULL) // BUSY while a run or replay is going on
+        {
+            if (s_menu.page == page_eth_net())
+            {
+                net_start(now_ms);
+            }
+            else
+            {
+                dhcp_pick(now_ms);
+            }
+        }
+        return;
+    }
     switch (s_menu.page)
     {
     case PAGE_ENTER:
@@ -728,6 +1127,15 @@ static void on_user_keys(uint8_t pressed)
     case MENU_STATE_MENU:
     {
         int count = page_count();
+        if (s_menu.net.active)
+        {
+            net_keys(edges, now);
+            break;
+        }
+        if (edges & ~SELECTOR_KEY_PLUS)
+        {
+            s_menu.dhcp_confirm = false; // any other key cancels the [ETH TO DHCP] confirm
+        }
         if (s_menu.result_active && edges != 0)
         {
             s_menu.result_active = false; // this key press only dismisses the result page
@@ -984,9 +1392,17 @@ static void menu_on_tick(void *ctx, uint32_t now_ms)
     }
     run_service(now_ms); // outside the guard: a run that finds the menu gone fails instead of waiting
 
+    // The Ethernet edit session ends on idle, when a run or replay starts, or when MENU is left
+    if (s_menu.net.active &&
+        (s_menu.state != MENU_STATE_MENU || menu_busy() ||
+         (uint32_t)(now_ms - s_menu.net.last_key_ms) >= NET_EDIT_IDLE_MS))
+    {
+        net_cancel();
+    }
+
     if (s_menu.state == MENU_STATE_MENU)
     {
-        bool entry_page = s_menu.page >= PAGE_ENTER && s_menu.page < PAGE_IFACE_FIRST;
+        bool entry_page = is_entry_page(s_menu.page) && !s_menu.net.active;
         uint32_t poll_ms = entry_page ? ENTRY_POLL_MS : NET_POLL_MS;
         if (s_menu.dirty)
         {
@@ -997,6 +1413,10 @@ static void menu_on_tick(void *ctx, uint32_t now_ms)
         else if ((uint32_t)(now_ms - s_menu.last_net_ms) >= poll_ms)
         {
             s_menu.last_net_ms = now_ms;
+            if (s_menu.net.active)
+            {
+                s_menu.net.blink = !s_menu.net.blink; // the cursor digit alternates with _
+            }
             menu_show(false);
         }
     }
