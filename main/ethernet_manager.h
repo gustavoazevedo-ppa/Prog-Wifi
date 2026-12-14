@@ -1,5 +1,6 @@
 #pragma once
 #include "esp_netif.h"
+#include "eth_netcfg.h"
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -16,7 +17,31 @@ void ethernet_get_mac(uint8_t mac[6]);
 // (or the driver is not installed) returns false and leaves the outputs untouched.
 bool ethernet_get_link(int *speed_mbps, bool *full_duplex);
 
-// Static IP configuration for Ethernet interface
-// All uint32_t values are in network byte order (as returned by esp_netif_str_to_ip4)
-bool ethernet_set_static_ip(uint32_t ip, uint32_t mask, uint32_t gw, uint32_t dns1, uint32_t dns2);
-bool ethernet_clear_static_ip(void);
+// Addressing configuration (all addresses in eth_netcfg_t are HOST byte order).
+// Saved in NVS namespace "eth": keys mode (u8, 1 = static), ip, mask, gw, dns1, dns2
+// (u32, network byte order). An empty namespace means DHCP (the default, also after an
+// NVS format). DHCP mode runs the lwIP DHCP client with AutoIP as the fallback.
+typedef enum {
+  ETH_SET_OK = 0,
+  ETH_SET_INVALID,   // *err_out says which field
+  ETH_SET_DISABLED,  // ETHERNET_ENABLED is 0 or the driver is not up
+  ETH_SET_NVS_FAIL,
+  ETH_SET_APPLY_FAIL // saved, but applying to the interface failed
+} eth_set_result_t;
+
+// The saved configuration. DHCP when NVS is empty, unreadable or holds an invalid static
+// config. Returns false only when cfg is NULL. Works while Ethernet is disabled.
+bool ethernet_get_config(eth_netcfg_t *cfg);
+
+// Validate, save to NVS, then apply. defer_ms > 0 applies from a short-lived task after
+// that delay (so an HTTP reply can leave first); 0 applies inline. Calls are serialized
+// by a mutex. err_out may be NULL.
+eth_set_result_t ethernet_set_config(const eth_netcfg_t *cfg, uint32_t defer_ms,
+                                     eth_netcfg_err_t *err_out);
+
+// Saved mode combined with the current IP: DHCP, AUTOIP (169.254/16 while in DHCP mode)
+// or STATIC.
+eth_netcfg_tag_t ethernet_get_tag(void);
+
+// True when a static cfg shares address space with the current Wi-Fi lease.
+bool ethernet_overlaps_wifi(const eth_netcfg_t *cfg);

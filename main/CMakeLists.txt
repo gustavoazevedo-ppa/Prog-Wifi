@@ -2,6 +2,8 @@ idf_component_register(
     SRCS
         "main.c"
         "ethernet_manager.c"
+        "eth_netcfg.c"
+        "ip_editor.c"
         "wifi_manager.c"
         "nvs_schema.c"
         "ota_button.c"

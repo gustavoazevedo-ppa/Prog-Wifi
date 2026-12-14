@@ -1,4 +1,5 @@
 #include "ethernet_manager.h"
+#include <string.h>
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "esp_eth.h"
@@ -7,8 +8,13 @@
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_netif.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+#include "lwip/def.h"
 #include "nvs.h"
 #include "nvs_flash.h"
+#include "wifi_manager.h"
 
 #define ETHERNET_ENABLED                                                       \
   1 // 1 = Ethernet on, 0 = Ethernet disabled (driver never started, Wi-Fi only)
@@ -32,10 +38,10 @@ static esp_eth_mac_t *s_eth_mac = NULL;
 #define TAG "ETHMGR"
 #define ETH_NVS_NAMESPACE "eth"
 
+static SemaphoreHandle_t s_lock = NULL; // serializes ethernet_set_config / apply
+
 // Forward declarations for static helpers
 static void ethernet_apply_saved_config(void);
-static bool ethernet_apply_static(uint32_t ip, uint32_t mask, uint32_t gw,
-                                  uint32_t dns1, uint32_t dns2);
 
 // Modified Ethernet event handler
 static void eth_event_handler(void *arg, esp_event_base_t event_base,
@@ -65,7 +71,13 @@ static void eth_event_handler(void *arg, esp_event_base_t event_base,
     }
   } else if (event_base == IP_EVENT && event_id == IP_EVENT_ETH_GOT_IP) {
     ip_event_got_ip_t *event = (ip_event_got_ip_t *)event_data;
-    ESP_LOGI(TAG, "Ethernet Got IP: " IPSTR, IP2STR(&event->ip_info.ip));
+    // AutoIP (169.254.x.x) followed by a DHCP lease is expected, not an error.
+    eth_netcfg_t saved;
+    ethernet_get_config(&saved);
+    eth_netcfg_tag_t tag =
+        eth_netcfg_tag(saved.mode, lwip_ntohl(event->ip_info.ip.addr));
+    ESP_LOGI(TAG, "Ethernet Got IP: " IPSTR " (%s)",
+             IP2STR(&event->ip_info.ip), eth_netcfg_tag_text(tag));
   }
 }
 
@@ -87,6 +99,8 @@ void ethernet_init(void) {
   }
 
   eth_event_group = xEventGroupCreate();
+  s_lock = xSemaphoreCreateMutex();
+  configASSERT(s_lock != NULL);
 
   ESP_ERROR_CHECK(gpio_install_isr_service(0));
 
@@ -185,15 +199,90 @@ bool ethernet_get_link(int *speed_mbps, bool *full_duplex) {
   return true;
 }
 
-// --- Static IP helpers ---
+// --- Addressing configuration ---
 
-static bool ethernet_apply_static(uint32_t ip, uint32_t mask, uint32_t gw,
-                                  uint32_t dns1, uint32_t dns2) {
-  if (s_eth_netif == NULL) {
-    ESP_LOGE(TAG, "Ethernet netif not initialized");
+static uint32_t to_host(uint32_t net) { return lwip_ntohl(net); }
+static uint32_t to_net(uint32_t host) { return lwip_htonl(host); }
+
+bool ethernet_get_config(eth_netcfg_t *cfg) {
+  if (cfg == NULL) {
+    return false;
+  }
+  memset(cfg, 0, sizeof(*cfg));
+  cfg->mode = ETH_NETCFG_DHCP;
+
+  nvs_handle_t h;
+  if (nvs_open(ETH_NVS_NAMESPACE, NVS_READONLY, &h) != ESP_OK) {
+    return true; // no namespace: DHCP
+  }
+  uint8_t mode = 0;
+  nvs_get_u8(h, "mode", &mode);
+  if (mode == ETH_NETCFG_STATIC) {
+    eth_netcfg_t s = {.mode = ETH_NETCFG_STATIC};
+    uint32_t v = 0;
+    if (nvs_get_u32(h, "ip", &v) == ESP_OK) {
+      s.ip = to_host(v);
+    }
+    v = 0;
+    if (nvs_get_u32(h, "mask", &v) == ESP_OK) {
+      s.mask = to_host(v);
+    }
+    v = 0;
+    if (nvs_get_u32(h, "gw", &v) == ESP_OK) {
+      s.gw = to_host(v);
+    }
+    v = 0;
+    if (nvs_get_u32(h, "dns1", &v) == ESP_OK) {
+      s.dns1 = to_host(v);
+    }
+    v = 0;
+    if (nvs_get_u32(h, "dns2", &v) == ESP_OK) {
+      s.dns2 = to_host(v);
+    }
+    if (eth_netcfg_validate(&s) == ETH_NETCFG_OK) {
+      *cfg = s;
+    } else {
+      ESP_LOGW(TAG, "Stored static config is invalid, using DHCP");
+    }
+  }
+  nvs_close(h);
+  return true;
+}
+
+static bool ethernet_save_to_nvs(const eth_netcfg_t *cfg) {
+  nvs_handle_t h;
+  esp_err_t err = nvs_open(ETH_NVS_NAMESPACE, NVS_READWRITE, &h);
+  if (err != ESP_OK) {
+    ESP_LOGE(TAG, "NVS open failed: %s", esp_err_to_name(err));
     return false;
   }
 
+  if (cfg->mode == ETH_NETCFG_STATIC) {
+    err = nvs_set_u8(h, "mode", ETH_NETCFG_STATIC);
+    if (err == ESP_OK) err = nvs_set_u32(h, "ip", to_net(cfg->ip));
+    if (err == ESP_OK) err = nvs_set_u32(h, "mask", to_net(cfg->mask));
+    if (err == ESP_OK) err = nvs_set_u32(h, "gw", to_net(cfg->gw));
+    if (err == ESP_OK) err = nvs_set_u32(h, "dns1", to_net(cfg->dns1));
+    if (err == ESP_OK) err = nvs_set_u32(h, "dns2", to_net(cfg->dns2));
+  } else {
+    err = nvs_erase_all(h); // absent keys mean DHCP
+  }
+  if (err == ESP_OK) {
+    err = nvs_commit(h);
+  }
+  nvs_close(h);
+
+  if (err != ESP_OK) {
+    ESP_LOGE(TAG, "NVS write failed: %s", esp_err_to_name(err));
+    return false;
+  }
+  return true;
+}
+
+// Static: stop the DHCP client (this also stops AutoIP) and set the address. With the
+// DHCP client stopped, esp_netif_set_ip_info() clears the stale DNS servers itself, so
+// only the wanted ones are set afterwards (esp_netif_set_dns_info() rejects 0.0.0.0).
+static bool ethernet_apply_static(const eth_netcfg_t *cfg) {
   esp_err_t err = esp_netif_dhcpc_stop(s_eth_netif);
   if (err != ESP_OK && err != ESP_ERR_ESP_NETIF_DHCP_ALREADY_STOPPED) {
     ESP_LOGE(TAG, "Failed to stop DHCP: %s", esp_err_to_name(err));
@@ -201,9 +290,9 @@ static bool ethernet_apply_static(uint32_t ip, uint32_t mask, uint32_t gw,
   }
 
   esp_netif_ip_info_t ip_info = {0};
-  ip_info.ip.addr = ip;
-  ip_info.netmask.addr = mask;
-  ip_info.gw.addr = gw;
+  ip_info.ip.addr = to_net(cfg->ip);
+  ip_info.netmask.addr = to_net(cfg->mask);
+  ip_info.gw.addr = to_net(cfg->gw);
 
   err = esp_netif_set_ip_info(s_eth_netif, &ip_info);
   if (err != ESP_OK) {
@@ -215,113 +304,139 @@ static bool ethernet_apply_static(uint32_t ip, uint32_t mask, uint32_t gw,
   ESP_LOGI(TAG, "Static IP applied: " IPSTR " mask " IPSTR " gw " IPSTR,
            IP2STR(&ip_info.ip), IP2STR(&ip_info.netmask), IP2STR(&ip_info.gw));
 
-  if (dns1 != 0) {
+  const uint32_t dns[2] = {cfg->dns1, cfg->dns2};
+  const esp_netif_dns_type_t types[2] = {ESP_NETIF_DNS_MAIN,
+                                         ESP_NETIF_DNS_BACKUP};
+  for (int i = 0; i < 2; i++) {
+    if (dns[i] == 0) {
+      continue;
+    }
     esp_netif_dns_info_t dns_info = {0};
-    dns_info.ip.u_addr.ip4.addr = dns1;
+    dns_info.ip.u_addr.ip4.addr = to_net(dns[i]);
     dns_info.ip.type = ESP_IPADDR_TYPE_V4;
-    esp_netif_set_dns_info(s_eth_netif, ESP_NETIF_DNS_MAIN, &dns_info);
-    ESP_LOGI(TAG, "DNS1: " IPSTR, IP2STR(&dns_info.ip.u_addr.ip4));
+    err = esp_netif_set_dns_info(s_eth_netif, types[i], &dns_info);
+    if (err != ESP_OK) {
+      ESP_LOGW(TAG, "Failed to set DNS%d: %s", i + 1, esp_err_to_name(err));
+    } else {
+      ESP_LOGI(TAG, "DNS%d: " IPSTR, i + 1, IP2STR(&dns_info.ip.u_addr.ip4));
+    }
   }
-
-  if (dns2 != 0) {
-    esp_netif_dns_info_t dns_info = {0};
-    dns_info.ip.u_addr.ip4.addr = dns2;
-    dns_info.ip.type = ESP_IPADDR_TYPE_V4;
-    esp_netif_set_dns_info(s_eth_netif, ESP_NETIF_DNS_BACKUP, &dns_info);
-    ESP_LOGI(TAG, "DNS2: " IPSTR, IP2STR(&dns_info.ip.u_addr.ip4));
-  }
-
   return true;
 }
 
-static bool ethernet_save_to_nvs(uint8_t mode, uint32_t ip, uint32_t mask,
-                                 uint32_t gw, uint32_t dns1, uint32_t dns2) {
-  nvs_handle_t h;
-  esp_err_t err = nvs_open(ETH_NVS_NAMESPACE, NVS_READWRITE, &h);
-  if (err != ESP_OK) {
-    ESP_LOGE(TAG, "NVS open failed: %s", esp_err_to_name(err));
+// DHCP: only act when the client was stopped (static mode). A running client is left
+// alone because esp_netif_dhcpc_start() resets the IP info and would drop a valid lease.
+// Before the first link-up the client is in INIT state and starts by itself.
+static bool ethernet_apply_dhcp(void) {
+  esp_netif_dhcp_status_t status = ESP_NETIF_DHCP_INIT;
+  esp_netif_dhcpc_get_status(s_eth_netif, &status);
+  if (status != ESP_NETIF_DHCP_STOPPED) {
+    return true;
+  }
+  // Clear the static IP so the framework recognizes the DHCP lease as new. This also
+  // clears the static DNS servers (client stopped), and so does esp_netif_dhcpc_start().
+  esp_netif_ip_info_t clear_info = {0};
+  esp_netif_set_ip_info(s_eth_netif, &clear_info);
+
+  esp_err_t err = esp_netif_dhcpc_start(s_eth_netif);
+  if (err != ESP_OK && err != ESP_ERR_ESP_NETIF_DHCP_ALREADY_STARTED) {
+    ESP_LOGW(TAG, "Failed to restart DHCP: %s", esp_err_to_name(err));
     return false;
   }
-
-  nvs_set_u8(h, "mode", mode);
-  nvs_set_u32(h, "ip", ip);
-  nvs_set_u32(h, "mask", mask);
-  nvs_set_u32(h, "gw", gw);
-  nvs_set_u32(h, "dns1", dns1);
-  nvs_set_u32(h, "dns2", dns2);
-  err = nvs_commit(h);
-  nvs_close(h);
-
-  if (err != ESP_OK) {
-    ESP_LOGE(TAG, "NVS commit failed: %s", esp_err_to_name(err));
-    return false;
-  }
+  ESP_LOGI(TAG, "DHCP client restarted");
   return true;
+}
+
+// Caller holds s_lock.
+static bool ethernet_apply(const eth_netcfg_t *cfg) {
+  if (s_eth_netif == NULL) {
+    ESP_LOGE(TAG, "Ethernet netif not initialized");
+    return false;
+  }
+  return cfg->mode == ETH_NETCFG_STATIC ? ethernet_apply_static(cfg)
+                                        : ethernet_apply_dhcp();
 }
 
 static void ethernet_apply_saved_config(void) {
-  nvs_handle_t h;
-  esp_err_t err = nvs_open(ETH_NVS_NAMESPACE, NVS_READONLY, &h);
-  if (err != ESP_OK) {
-    return;
+  eth_netcfg_t cfg;
+  ethernet_get_config(&cfg);
+  if (cfg.mode != ETH_NETCFG_STATIC) {
+    return; // DHCP (with AutoIP) is the default client behavior
   }
-
-  uint8_t mode = 0;
-  nvs_get_u8(h, "mode", &mode);
-  if (mode != 1) {
-    nvs_close(h);
-    return;
-  }
-
-  uint32_t ip = 0, mask = 0, gw = 0, dns1 = 0, dns2 = 0;
-  nvs_get_u32(h, "ip", &ip);
-  nvs_get_u32(h, "mask", &mask);
-  nvs_get_u32(h, "gw", &gw);
-  nvs_get_u32(h, "dns1", &dns1);
-  nvs_get_u32(h, "dns2", &dns2);
-  nvs_close(h);
-
-  if (ip == 0) {
-    return;
-  }
-
   ESP_LOGI(TAG, "Restoring static IP from NVS");
-  ethernet_apply_static(ip, mask, gw, dns1, dns2);
+  if (xSemaphoreTake(s_lock, portMAX_DELAY) == pdTRUE) {
+    ethernet_apply(&cfg);
+    xSemaphoreGive(s_lock);
+  }
+}
+
+// Deferred apply: applies whatever is saved when the delay ends, so two quick
+// ethernet_set_config() calls end with the last one.
+static void ethernet_deferred_apply_task(void *arg) {
+  vTaskDelay(pdMS_TO_TICKS((uint32_t)(uintptr_t)arg));
+  eth_netcfg_t cfg;
+  ethernet_get_config(&cfg);
+  if (xSemaphoreTake(s_lock, portMAX_DELAY) == pdTRUE) {
+    if (!ethernet_apply(&cfg)) {
+      ESP_LOGE(TAG, "Deferred apply failed");
+    }
+    xSemaphoreGive(s_lock);
+  }
+  vTaskDelete(NULL);
 }
 
 // --- Public API ---
 
-bool ethernet_set_static_ip(uint32_t ip, uint32_t mask, uint32_t gw,
-                            uint32_t dns1, uint32_t dns2) {
-  bool ok = ethernet_apply_static(ip, mask, gw, dns1, dns2);
-  if (!ok) {
-    return false;
+eth_set_result_t ethernet_set_config(const eth_netcfg_t *cfg,
+                                     uint32_t defer_ms,
+                                     eth_netcfg_err_t *err_out) {
+  eth_netcfg_err_t verr = eth_netcfg_validate(cfg);
+  if (err_out != NULL) {
+    *err_out = verr;
   }
-  ethernet_save_to_nvs(1, ip, mask, gw, dns1, dns2);
-  return true;
+  if (verr != ETH_NETCFG_OK) {
+    return ETH_SET_INVALID;
+  }
+  if (!ETHERNET_ENABLED || s_eth_netif == NULL || s_lock == NULL) {
+    return ETH_SET_DISABLED;
+  }
+
+  eth_set_result_t result = ETH_SET_OK;
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  if (!ethernet_save_to_nvs(cfg)) {
+    result = ETH_SET_NVS_FAIL;
+  } else if (defer_ms > 0) {
+    if (xTaskCreate(ethernet_deferred_apply_task, "eth_apply", 3072,
+                    (void *)(uintptr_t)defer_ms, 5, NULL) != pdPASS) {
+      ESP_LOGE(TAG, "Failed to start deferred apply task");
+      result = ETH_SET_APPLY_FAIL;
+    }
+  } else if (!ethernet_apply(cfg)) {
+    result = ETH_SET_APPLY_FAIL;
+  }
+  xSemaphoreGive(s_lock);
+  return result;
 }
 
-bool ethernet_clear_static_ip(void) {
-  nvs_handle_t h;
-  esp_err_t err = nvs_open(ETH_NVS_NAMESPACE, NVS_READWRITE, &h);
-  if (err == ESP_OK) {
-    nvs_erase_all(h);
-    nvs_commit(h);
-    nvs_close(h);
+eth_netcfg_tag_t ethernet_get_tag(void) {
+  eth_netcfg_t saved;
+  ethernet_get_config(&saved);
+  uint32_t ip = 0;
+  esp_netif_ip_info_t info;
+  if (s_eth_netif != NULL &&
+      esp_netif_get_ip_info(s_eth_netif, &info) == ESP_OK) {
+    ip = to_host(info.ip.addr);
   }
+  return eth_netcfg_tag(saved.mode, ip);
+}
 
-  if (s_eth_netif != NULL) {
-    // Clear the static IP so the framework recognizes the DHCP lease as new
-    esp_netif_ip_info_t clear_info = {0};
-    esp_netif_set_ip_info(s_eth_netif, &clear_info);
-
-    err = esp_netif_dhcpc_start(s_eth_netif);
-    if (err != ESP_OK && err != ESP_ERR_ESP_NETIF_DHCP_ALREADY_STARTED) {
-      ESP_LOGW(TAG, "Failed to restart DHCP: %s", esp_err_to_name(err));
-      return false;
-    }
-    ESP_LOGI(TAG, "DHCP client restarted");
+bool ethernet_overlaps_wifi(const eth_netcfg_t *cfg) {
+  esp_netif_t *wifi = wifi_get_netif();
+  esp_netif_ip_info_t info;
+  if (cfg == NULL || wifi == NULL ||
+      esp_netif_get_ip_info(wifi, &info) != ESP_OK) {
+    return false;
   }
-
-  return true;
+  return eth_netcfg_overlaps(cfg, to_host(info.ip.addr),
+                             to_host(info.netmask.addr));
 }

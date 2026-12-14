@@ -55,3 +55,11 @@ CONFIG_ESP_TLS_SKIP_SERVER_CERT_VERIFY=y
 CONFIG_HTTPD_MAX_REQ_HDR_LEN=2048
 # CPU usage on the info page: idle-task run time counters (esp_timer clock source by default)
 CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
+# Ethernet addressing: DHCP with AutoIP (169.254/16) as the fallback when no server answers.
+# lwIP AutoIP is global, so Wi-Fi can also fall back to a link-local address.
+# TRIES=3: DHCP attempts before AutoIP takes over.
+# AutoIP replaces the DHCP ARP check (LWIP_DHCP_DOES_ARP_CHECK depends on !LWIP_AUTOIP);
+# ACD (RFC 5227) is the replacement, it adds a few seconds before a lease binds.
+CONFIG_LWIP_AUTOIP=y
+CONFIG_LWIP_AUTOIP_TRIES=3
+CONFIG_LWIP_DHCP_DOES_ACD_CHECK=y

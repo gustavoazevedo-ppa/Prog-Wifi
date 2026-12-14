@@ -1676,6 +1676,7 @@ static esp_err_t info_get_handler(httpd_req_t *req)
         bool full = false;
         bool up = ethernet_get_link(&speed, &full);
         cJSON_AddBoolToObject(eth, "link_up", up);
+        cJSON_AddStringToObject(eth, "mode", eth_netcfg_tag_text(ethernet_get_tag()));
         if (up)
         {
             cJSON_AddNumberToObject(eth, "speed_mbps", speed);

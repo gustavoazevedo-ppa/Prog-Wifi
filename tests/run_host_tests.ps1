@@ -27,4 +27,20 @@ foreach ($check in 0, 1)
     & $exe
     if ($LASTEXITCODE -ne 0) { $fail = 1 }
 }
+
+# Pure Ethernet addressing modules: one suite each, same flags.
+$pairs = @(
+    @{ Name = 'test_eth_netcfg'; Srcs = @('tests\test_eth_netcfg.c', 'main\eth_netcfg.c') },
+    @{ Name = 'test_ip_editor'; Srcs = @('tests\test_ip_editor.c', 'main\ip_editor.c') }
+)
+foreach ($p in $pairs)
+{
+    $exe = Join-Path $out "$($p.Name).exe"
+    $psrcs = $p.Srcs | ForEach-Object { Join-Path $root $_ }
+    & $py -m ziglang cc -std=c11 -Wall -Wextra -Werror -I (Join-Path $root 'main') $psrcs -o $exe
+    if ($LASTEXITCODE -ne 0) { Write-Host 'compile failed'; exit 1 }
+    Write-Host $p.Name
+    & $exe
+    if ($LASTEXITCODE -ne 0) { $fail = 1 }
+}
 exit $fail
