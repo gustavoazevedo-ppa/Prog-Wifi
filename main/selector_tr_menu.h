@@ -4,8 +4,8 @@
  * central's screens as soon as it talks. Navigation: RIGHT ("->", right arrow) next,
  * LEFT ("<-", left arrow) previous.
  * With Ethernet enabled, the Ethernet IP page shows the addressing tag (DHCP / AUTOIP / STATIC) and
- * two entries follow the interface pages: [ETH NETWORK] (edit session: mode, IP, mask, gateway, DNS,
- * Apply; PLUS/MINUS change the value, LEFT/RIGHT move) and [ETH TO DHCP] (PLUS twice).
+ * PLUS on it opens the network edit session (mode, IP, mask, gateway, DNS, Apply; PLUS/MINUS change
+ * the value, LEFT/RIGHT move).
  * Design: docs/selector-bridge-design.md section 7b
  */
 #ifndef SELECTOR_TR_MENU_H

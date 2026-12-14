@@ -108,7 +108,7 @@
 <div class="note">Applies to Ethernet only (Wi-Fi always uses DHCP). DHCP falls back to a link-local 169.254.x.x address (AutoIP) when no server answers. The DNS servers are shared with Wi-Fi.</div>
 <div class="panel" id="net-panel">
   <div class="meta" id="net-current">Not loaded. "Reload" asks for the admin user and password.</div>
-  <table id="net-form">
+  <table id="net-form" hidden>
     <tbody>
       <tr><th><label for="net-mode">Mode</label></th><td><select id="net-mode"><option value="dhcp">DHCP (with AutoIP fallback)</option><option value="static">Static</option></select></td></tr>
       <tr class="net-static"><th><label for="net-ip">IP address</label></th><td><input id="net-ip" class="mono" size="16" maxlength="15" autocomplete="off" placeholder="192.168.0.10"></td></tr>
@@ -118,7 +118,7 @@
       <tr class="net-static"><th><label for="net-dns2">DNS 2</label></th><td><input id="net-dns2" class="mono" size="16" maxlength="15" autocomplete="off" placeholder="none"></td></tr>
     </tbody>
   </table>
-  <div class="toolbar"><button type="button" id="btn-net-reload">Reload</button><button type="button" id="btn-net-apply">Apply</button></div>
+  <div class="toolbar"><button type="button" id="btn-net-reload">Reload</button><button type="button" id="btn-net-apply" hidden>Apply</button></div>
   <div id="net-msg" class="note" role="status" aria-live="polite"></div>
 </div>
 
@@ -769,6 +769,8 @@
         netSetField("net-dns1", s.dns1);
         netSetField("net-dns2", s.dns2);
         netShowFields();
+        document.getElementById("net-form").hidden = !d.enabled;
+        document.getElementById("btn-net-apply").hidden = !d.enabled;
         netMsg("Loaded " + new Date().toLocaleTimeString(), "");
       })
       .catch(function (err) { netMsg("Could not load: " + err.message, "error"); });

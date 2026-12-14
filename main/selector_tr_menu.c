@@ -9,9 +9,9 @@
  * gate is closed, so the central keeps sending its start screen (the pop-up), which is stored here.
  * [ENTER CENTRAL] opens the gate. Every arrival in MENU runs the reset procedure: no replies until
  * the central shows its stored pop-up again, POPUP_RESET_WAIT_MS at most.
- * Ethernet addressing: the Ethernet IP page shows the addressing tag (DHCP / AUTOIP / STATIC), the
- * [ETH NETWORK] entry opens an edit session (sub-state of MENU: mode, IP, mask, gateway, DNS1, DNS2,
- * Apply; nothing is saved before Apply) and [ETH TO DHCP] switches back to DHCP after a confirm.
+ * Ethernet addressing: the Ethernet IP page shows the addressing tag (DHCP / AUTOIP / STATIC) and
+ * PLUS on it opens an edit session (sub-state of MENU: mode, IP, mask, gateway, DNS1, DNS2,
+ * Apply; nothing is saved before Apply); DHCP is chosen there with the mode page.
  * Design: docs/selector-bridge-design.md section 7c.
  */
 
@@ -46,8 +46,7 @@
 #define RUN_COPY_RETRY_TICKS 100 // the macro of a /iniciar run that could not be copied is retried this many ticks (about 1 s)
 #define MACRO_RESULT_SHOW_MS 5000 // how long the result page (MACRO OK / MACRO FAIL) shows, or until a key
 #define NET_EDIT_IDLE_MS 30000   // the Ethernet edit session is cancelled after this long without a key
-#define NET_CONFIRM_MS 5000      // [ETH TO DHCP]: the second PLUS must come within this time
-#define NET_MSG_MS 2000          // how long SAVED / FAILED / BUSY / DHCP SET shows on the entry page
+#define NET_MSG_MS 2000          // how long SAVED / FAILED / BUSY shows on the Ethernet IP page
 
 // Menu pages: the project page, the three entries, then the IP and MAC pages
 #define PAGE_PROJECT 0
@@ -55,9 +54,8 @@
 #define PAGE_RECORD 2
 #define PAGE_REPLAY 3
 #define PAGE_IFACE_FIRST 4
-// After the interface pages (only when Ethernet is enabled): [ETH NETWORK] and [ETH TO DHCP], see page_eth_net()
 
-// Sub-pages of the [ETH NETWORK] edit session
+// Sub-pages of the Ethernet network edit session
 typedef enum
 {
     NET_SUB_MODE = 0,
@@ -110,8 +108,8 @@ static struct
     char last_l1[SELECTOR_LCD_COLS + 1];
     char last_l2[SELECTOR_LCD_COLS + 1];
 
-    // [ETH NETWORK] edit session (nothing is saved until Apply), [ETH TO DHCP] confirm and the
-    // short result text shown on those two entry pages
+    // Ethernet network edit session (nothing is saved until Apply) and the short result text
+    // shown on the Ethernet IP page
     struct
     {
         bool active;
@@ -121,10 +119,7 @@ static struct
         bool blink;       // the cursor digit shows as _ on this redraw
         uint32_t last_key_ms;
     } net;
-    bool dhcp_confirm;
-    uint32_t dhcp_confirm_ms;
     bool msg_active;
-    int msg_page;
     char msg[SELECTOR_LCD_COLS + 1];
     uint32_t msg_ms;
 
@@ -217,23 +212,18 @@ static void emit_keys(uint8_t pressed)
 
 static int page_count(void)
 {
-    return PAGE_IFACE_FIRST + (wifi_is_enabled() ? 2 : 0) + (ethernet_is_enabled() ? 4 : 0);
+    return PAGE_IFACE_FIRST + (wifi_is_enabled() ? 2 : 0) + (ethernet_is_enabled() ? 2 : 0);
 }
 
-// Page of [ETH NETWORK] (-1 when Ethernet is disabled); [ETH TO DHCP] follows it
-static int page_eth_net(void)
+// Ethernet IP page (-1 when Ethernet is disabled); PLUS on it opens the network edit session
+static int page_eth_ip(void)
 {
-    return ethernet_is_enabled() ? PAGE_IFACE_FIRST + (wifi_is_enabled() ? 2 : 0) + 2 : -1;
-}
-
-static int page_eth_dhcp(void)
-{
-    return ethernet_is_enabled() ? page_eth_net() + 1 : -1;
+    return ethernet_is_enabled() ? PAGE_IFACE_FIRST + (wifi_is_enabled() ? 2 : 0) : -1;
 }
 
 static bool is_entry_page(int page)
 {
-    return (page >= PAGE_ENTER && page < PAGE_IFACE_FIRST) || page == page_eth_net() || page == page_eth_dhcp();
+    return page >= PAGE_ENTER && page < PAGE_IFACE_FIRST;
 }
 
 // A valid macro is in the scratchpad. The query never blocks for long; on a lock timeout the last
@@ -263,10 +253,6 @@ static bool menu_busy(void)
 // Why a menu entry cannot be used now, or NULL when it can. First match wins.
 static const char *entry_reason(int page)
 {
-    if (page == page_eth_net() || page == page_eth_dhcp())
-    {
-        return menu_busy() ? "BUSY" : NULL;
-    }
     if (page == PAGE_ENTER)
     {
         if (menu_busy())
@@ -463,38 +449,11 @@ static void render_net(char *l1, char *l2)
     }
 }
 
-// Line 2 of [ETH NETWORK] / [ETH TO DHCP]: a recent result, the confirm prompt, or the entry state
-static void render_net_entry(int page, char *l1, char *l2)
-{
-    uint32_t now = selector_bridge_now_ms();
-    const char *reason = entry_reason(page);
-
-    copy_cols(l1, page == page_eth_net() ? "[ETH NETWORK]" : "[ETH TO DHCP]");
-    if (s_menu.msg_active && s_menu.msg_page == page && (uint32_t)(now - s_menu.msg_ms) < NET_MSG_MS)
-    {
-        copy_cols(l2, s_menu.msg);
-    }
-    else if (page == page_eth_dhcp() && s_menu.dhcp_confirm && reason == NULL &&
-             (uint32_t)(now - s_menu.dhcp_confirm_ms) < NET_CONFIRM_MS)
-    {
-        copy_cols(l2, "PLUS=CONFIRM");
-    }
-    else
-    {
-        copy_cols(l2, reason != NULL ? reason : "PLUS = GO");
-    }
-}
-
 static void render_page(int page, char *l1, char *l2)
 {
     if (s_menu.net.active)
     {
         render_net(l1, l2);
-        return;
-    }
-    if (page == page_eth_net() || page == page_eth_dhcp())
-    {
-        render_net_entry(page, l1, l2);
         return;
     }
     if (page == PAGE_PROJECT)
@@ -531,6 +490,10 @@ static void render_page(int page, char *l1, char *l2)
     if (ethernet_is_enabled() && p < 2)
     {
         render_iface(false, p, l1, l2);
+        if (p == 0 && s_menu.msg_active && (uint32_t)(selector_bridge_now_ms() - s_menu.msg_ms) < NET_MSG_MS)
+        {
+            copy_cols(l2, s_menu.msg); // SAVED / FAILED / BUSY after an Apply or a refused PLUS
+        }
         return;
     }
     render_project(l1, l2);
@@ -822,10 +785,9 @@ static void enter_central(uint32_t now_ms)
 
 // â”€â”€â”€ Ethernet network session â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-static void net_msg(int page, const char *text, uint32_t now_ms)
+static void net_msg(const char *text, uint32_t now_ms)
 {
     copy_cols(s_menu.msg, text);
-    s_menu.msg_page = page;
     s_menu.msg_ms = now_ms;
     s_menu.msg_active = true;
     s_menu.dirty = true;
@@ -903,7 +865,7 @@ static void net_apply(uint32_t now_ms)
         text = ethernet_set_config(&s_menu.net.cfg, 0, NULL) == ETH_SET_OK ? "SAVED" : "FAILED";
     }
     net_cancel();
-    net_msg(page_eth_net(), text, now_ms);
+    net_msg(text, now_ms);
 }
 
 static void net_keys(uint8_t edges, uint32_t now_ms)
@@ -1019,40 +981,18 @@ static void net_keys(uint8_t edges, uint32_t now_ms)
     menu_show(true);
 }
 
-// PLUS on [ETH TO DHCP]: the first press asks, the second within NET_CONFIRM_MS switches
-static void dhcp_pick(uint32_t now_ms)
-{
-    if (s_menu.dhcp_confirm && (uint32_t)(now_ms - s_menu.dhcp_confirm_ms) < NET_CONFIRM_MS)
-    {
-        eth_netcfg_t c;
-        memset(&c, 0, sizeof(c));
-        c.mode = ETH_NETCFG_DHCP;
-        s_menu.dhcp_confirm = false;
-        net_msg(page_eth_dhcp(), ethernet_set_config(&c, 0, NULL) == ETH_SET_OK ? "DHCP SET" : "FAILED", now_ms);
-    }
-    else
-    {
-        s_menu.dhcp_confirm = true;
-        s_menu.dhcp_confirm_ms = now_ms;
-        s_menu.dirty = true;
-    }
-}
-
 // PLUS on a menu entry
 static void menu_pick(uint32_t now_ms)
 {
-    if (s_menu.page == page_eth_net() || s_menu.page == page_eth_dhcp())
+    if (s_menu.page == page_eth_ip())
     {
-        if (entry_reason(s_menu.page) == NULL) // BUSY while a run or replay is going on
+        if (menu_busy()) // a run or replay is going on
         {
-            if (s_menu.page == page_eth_net())
-            {
-                net_start(now_ms);
-            }
-            else
-            {
-                dhcp_pick(now_ms);
-            }
+            net_msg("BUSY", now_ms);
+        }
+        else
+        {
+            net_start(now_ms);
         }
         return;
     }
@@ -1131,10 +1071,6 @@ static void on_user_keys(uint8_t pressed)
         {
             net_keys(edges, now);
             break;
-        }
-        if (edges & ~SELECTOR_KEY_PLUS)
-        {
-            s_menu.dhcp_confirm = false; // any other key cancels the [ETH TO DHCP] confirm
         }
         if (s_menu.result_active && edges != 0)
         {
