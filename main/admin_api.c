@@ -17,7 +17,10 @@
 #include "esp_timer.h"
 #include "esp_system.h"
 #include "esp_app_desc.h"
+#include "esp_netif.h"
 #include "admin_api.h"
+#include "eth_netcfg.h"
+#include "ethernet_manager.h"
 #include "http_log.h"
 #include "ota_button.h"
 #include "preset_server.h"
@@ -668,6 +671,290 @@ static esp_err_t upload_handler(httpd_req_t *req)
         return reply(req, "500 Internal Server Error", false, "Not enough memory");
     }
 }
+/* ─── Ethernet addressing ────────────────────────────────────────────────── */
+
+#define NET_BODY_MAX 512
+
+static uint32_t net_host_order(uint32_t lwip_addr)
+{
+    return __builtin_bswap32(lwip_addr); /* lwIP addresses are network order, ESP32 is little endian */
+}
+
+/* Adds "name": "a.b.c.d", or null when the address is 0. */
+static void net_add_ip(cJSON *obj, const char *name, uint32_t ip)
+{
+    if (ip == 0)
+    {
+        cJSON_AddNullToObject(obj, name);
+        return;
+    }
+    char s[16];
+    eth_netcfg_format(ip, s);
+    cJSON_AddStringToObject(obj, name, s);
+}
+
+static void net_add_cfg(cJSON *obj, const eth_netcfg_t *c)
+{
+    cJSON_AddStringToObject(obj, "mode", c->mode == ETH_NETCFG_STATIC ? "static" : "dhcp");
+    net_add_ip(obj, "ip", c->ip);
+    net_add_ip(obj, "mask", c->mask);
+    net_add_ip(obj, "gw", c->gw);
+    net_add_ip(obj, "dns1", c->dns1);
+    net_add_ip(obj, "dns2", c->dns2);
+}
+
+/* GET /admin/network   current addressing of the Ethernet interface and the saved config.
+ * Needs basic auth. */
+static esp_err_t network_get_handler(httpd_req_t *req)
+{
+    if (!preset_server_basic_auth_ok(req))
+    {
+        return reply_unauthorized(req);
+    }
+    eth_netcfg_t saved;
+    ethernet_get_config(&saved);
+
+    eth_netcfg_t cur = {.mode = saved.mode};
+    esp_netif_t *netif = ethernet_get_netif();
+    if (netif != NULL)
+    {
+        esp_netif_ip_info_t info;
+        if (esp_netif_get_ip_info(netif, &info) == ESP_OK)
+        {
+            cur.ip = net_host_order(info.ip.addr);
+            cur.mask = net_host_order(info.netmask.addr);
+            cur.gw = net_host_order(info.gw.addr);
+        }
+        esp_netif_dns_info_t dns;
+        if (esp_netif_get_dns_info(netif, ESP_NETIF_DNS_MAIN, &dns) == ESP_OK && dns.ip.type == ESP_IPADDR_TYPE_V4)
+        {
+            cur.dns1 = net_host_order(dns.ip.u_addr.ip4.addr);
+        }
+        if (esp_netif_get_dns_info(netif, ESP_NETIF_DNS_BACKUP, &dns) == ESP_OK && dns.ip.type == ESP_IPADDR_TYPE_V4)
+        {
+            cur.dns2 = net_host_order(dns.ip.u_addr.ip4.addr);
+        }
+    }
+
+    cJSON *root = cJSON_CreateObject();
+    if (root == NULL)
+    {
+        return reply(req, "500 Internal Server Error", false, "Not enough memory");
+    }
+    net_add_cfg(root, &cur);
+    cJSON_AddStringToObject(root, "tag", eth_netcfg_tag_text(ethernet_get_tag()));
+    cJSON *sv = cJSON_AddObjectToObject(root, "saved");
+    if (sv != NULL)
+    {
+        net_add_cfg(sv, &saved);
+    }
+    cJSON_AddBoolToObject(root, "link", ethernet_get_link(NULL, NULL));
+    cJSON_AddBoolToObject(root, "enabled", ethernet_is_enabled());
+    char *json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (json == NULL)
+    {
+        return reply(req, "500 Internal Server Error", false, "Not enough memory");
+    }
+    return send_json_owned(req, json);
+}
+
+/* Reads an address field: missing, null or "" is 0 (NONE). Returns false when present but malformed. */
+static bool net_field_ip(const cJSON *root, const char *name, uint32_t *out)
+{
+    const cJSON *f = cJSON_GetObjectItemCaseSensitive(root, name);
+    *out = 0;
+    if (f == NULL || cJSON_IsNull(f))
+    {
+        return true;
+    }
+    if (!cJSON_IsString(f) || f->valuestring == NULL)
+    {
+        return false;
+    }
+    if (f->valuestring[0] == '\0')
+    {
+        return true;
+    }
+    return eth_netcfg_parse(f->valuestring, out);
+}
+
+/* The mask is a dotted quad, a prefix number (24) or "/24" (also "24"). */
+static bool net_field_mask(const cJSON *root, uint32_t *out)
+{
+    const cJSON *f = cJSON_GetObjectItemCaseSensitive(root, "mask");
+    *out = 0;
+    if (f == NULL || cJSON_IsNull(f))
+    {
+        return true;
+    }
+    int prefix = -1;
+    if (cJSON_IsNumber(f))
+    {
+        prefix = (f->valuedouble >= 0 && f->valuedouble <= 32) ? (int)f->valuedouble : -2;
+    }
+    else if (cJSON_IsString(f) && f->valuestring != NULL)
+    {
+        const char *s = f->valuestring;
+        if (s[0] == '\0')
+        {
+            return true;
+        }
+        if (strchr(s, '.') != NULL)
+        {
+            return eth_netcfg_parse(s, out);
+        }
+        if (s[0] == '/')
+        {
+            s++;
+        }
+        char *end = NULL;
+        long v = strtol(s, &end, 10);
+        prefix = (*s != '\0' && end != NULL && *end == '\0' && v >= 0 && v <= 32) ? (int)v : -2;
+    }
+    else
+    {
+        return false;
+    }
+    if (prefix < 0)
+    {
+        return false;
+    }
+    *out = eth_netcfg_mask_from_prefix(prefix);
+    return true;
+}
+
+static esp_err_t network_reply_err(httpd_req_t *req, const char *status, eth_netcfg_err_t err)
+{
+    char buf[256];
+    snprintf(buf, sizeof(buf), "{\"ok\":false,\"message\":\"%s\"}", eth_netcfg_err_text(err));
+    http_log_set_status(req, status);
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_send(req, buf, HTTPD_RESP_USE_STRLEN);
+}
+
+/* POST /admin/network   body: {"mode":"dhcp"} or
+ * {"mode":"static","ip":"..","mask":"..","gw":"..","dns1":"..","dns2":".."}
+ * gw / dns1 / dns2 may be missing, null or "" (none). Saved to NVS at once, applied about 800 ms
+ * later so this reply can leave first. A subnet shared with the Wi-Fi lease adds "warning" (it
+ * is not refused). 400 names the invalid field; 409 during a test run or an update / format /
+ * reboot; 503 when Ethernet is disabled. Needs basic auth and the X-Admin header. */
+static esp_err_t network_post_handler(httpd_req_t *req)
+{
+    if (!guard_post(req))
+    {
+        return ESP_OK;
+    }
+    bool run = preset_server_run_active();
+    if (run || admin_api_blocks_runs())
+    {
+        ESP_LOGW(TAG, "POST %s rejected (409): test run or admin operation in progress", req->uri);
+        return reply(req, "409 Conflict", false,
+                     run ? "Test run in progress" : "Another admin operation is in progress");
+    }
+    if (!ethernet_is_enabled())
+    {
+        return reply(req, "503 Service Unavailable", false, "Ethernet is disabled in this firmware");
+    }
+    size_t total = req->content_len;
+    if (total == 0)
+    {
+        return reply(req, "400 Bad Request", false, "Empty body");
+    }
+    if (total > NET_BODY_MAX)
+    {
+        return reply(req, "413 Payload Too Large", false, "Body too large (max 512 bytes)");
+    }
+    char body[NET_BODY_MAX + 1];
+    size_t got = 0;
+    while (got < total)
+    {
+        int n = httpd_req_recv(req, body + got, total - got);
+        if (n == HTTPD_SOCK_ERR_TIMEOUT)
+        {
+            continue;
+        }
+        if (n <= 0)
+        {
+            return reply(req, "400 Bad Request", false, "Request interrupted");
+        }
+        got += (size_t)n;
+    }
+    body[got] = '\0';
+
+    cJSON *root = cJSON_Parse(body);
+    if (root == NULL || !cJSON_IsObject(root))
+    {
+        cJSON_Delete(root);
+        return reply(req, "400 Bad Request", false, "Body is not a JSON object");
+    }
+
+    eth_netcfg_t cfg = {0};
+    eth_netcfg_err_t bad = ETH_NETCFG_OK;
+    const cJSON *m = cJSON_GetObjectItemCaseSensitive(root, "mode");
+    if (cJSON_IsString(m) && m->valuestring != NULL && strcasecmp(m->valuestring, "dhcp") == 0)
+    {
+        cfg.mode = ETH_NETCFG_DHCP;
+    }
+    else if (cJSON_IsString(m) && m->valuestring != NULL && strcasecmp(m->valuestring, "static") == 0)
+    {
+        cfg.mode = ETH_NETCFG_STATIC;
+        if (!net_field_ip(root, "ip", &cfg.ip))
+        {
+            bad = ETH_NETCFG_ERR_BAD_IP;
+        }
+        else if (!net_field_mask(root, &cfg.mask))
+        {
+            bad = ETH_NETCFG_ERR_BAD_MASK;
+        }
+        else if (!net_field_ip(root, "gw", &cfg.gw))
+        {
+            bad = ETH_NETCFG_ERR_BAD_GW;
+        }
+        else if (!net_field_ip(root, "dns1", &cfg.dns1))
+        {
+            bad = ETH_NETCFG_ERR_BAD_DNS1;
+        }
+        else if (!net_field_ip(root, "dns2", &cfg.dns2))
+        {
+            bad = ETH_NETCFG_ERR_BAD_DNS2;
+        }
+    }
+    else
+    {
+        bad = ETH_NETCFG_ERR_BAD_MODE;
+    }
+    cJSON_Delete(root);
+    if (bad != ETH_NETCFG_OK)
+    {
+        return network_reply_err(req, "400 Bad Request", bad);
+    }
+
+    eth_netcfg_err_t err = ETH_NETCFG_OK;
+    switch (ethernet_set_config(&cfg, 800, &err))
+    {
+    case ETH_SET_OK:
+        break;
+    case ETH_SET_INVALID:
+        return network_reply_err(req, "400 Bad Request", err);
+    case ETH_SET_DISABLED:
+        return reply(req, "503 Service Unavailable", false, "Ethernet is disabled in this firmware");
+    default:
+        return reply(req, "500 Internal Server Error", false, "Could not save or apply the configuration");
+    }
+
+    const char *msg = cfg.mode == ETH_NETCFG_STATIC
+                          ? "Saved. The address changes in about a second: reopen this page at the new address"
+                          : "Saved. Switching to DHCP in about a second: the address will change";
+    const char *warn = ethernet_overlaps_wifi(&cfg) ? ",\"warning\":\"Same subnet as the Wi-Fi interface\"" : "";
+    char buf[320];
+    snprintf(buf, sizeof(buf), "{\"ok\":true,\"message\":\"%s\"%s}", msg, warn);
+    ESP_LOGI(TAG, "ethernet addressing saved: %s", cfg.mode == ETH_NETCFG_STATIC ? "static" : "dhcp");
+    http_log_set_status(req, "200 OK");
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_send(req, buf, HTTPD_RESP_USE_STRLEN);
+}
+
 /* ─── Registration ───────────────────────────────────────────────────────── */
 
 void admin_api_register(httpd_handle_t server)
@@ -684,6 +971,8 @@ void admin_api_register(httpd_handle_t server)
         {.uri = "/admin/history", .method = HTTP_GET, .handler = history_handler},
         {.uri = "/admin/preset", .method = HTTP_GET, .handler = preset_handler},
         {.uri = "/admin/preset", .method = HTTP_POST, .handler = upload_handler},
+        {.uri = "/admin/network", .method = HTTP_GET, .handler = network_get_handler},
+        {.uri = "/admin/network", .method = HTTP_POST, .handler = network_post_handler},
         {.uri = "/admin/update/check", .method = HTTP_POST, .handler = check_handler},
         {.uri = "/admin/update/apply", .method = HTTP_POST, .handler = apply_handler},
         {.uri = "/admin/format", .method = HTTP_POST, .handler = format_handler},
@@ -696,5 +985,5 @@ void admin_api_register(httpd_handle_t server)
             ESP_LOGE(TAG, "failed to register %s", uris[i].uri);
         }
     }
-    ESP_LOGI(TAG, "admin API ready (/admin/status, update/check, update/apply, format, reboot)");
+    ESP_LOGI(TAG, "admin API ready (/admin/status, network, update/check, update/apply, format, reboot)");
 }

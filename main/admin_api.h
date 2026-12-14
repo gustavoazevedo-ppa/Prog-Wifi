@@ -16,6 +16,10 @@
  *   GET  /admin/preset              last successfully decoded preset: metadata + hex (JSON);
  *                                   ?format=text returns only the hex string
  *
+ *   GET  /admin/network             Ethernet addressing: current values, saved config, tag (JSON)
+ *   POST /admin/network             set Ethernet to DHCP (+AutoIP) or a static address (JSON body);
+ *                                   applied ~800 ms after the reply. Wi-Fi is not affected.
+ *
  * Every POST also needs the header "X-Admin: 1". A browser will not add a custom
  * header on a cross-site request without a CORS preflight, which the device never
  * answers, so a malicious page cannot reuse the browser's cached Basic credentials.

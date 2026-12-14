@@ -1924,7 +1924,7 @@ void preset_server_start(void)
                                  reports the lowest free stack seen, to keep an eye on it */
     config.max_open_sockets = 4;
     config.lru_purge_enable = true;
-    config.max_uri_handlers = 16; /* 7 here + 8 admin endpoints (admin_api.c) */
+    config.max_uri_handlers = 20; /* 7 here + 10 admin endpoints (admin_api.c) */
     config.recv_wait_timeout = 10;
 
     if (httpd_start(&s_server, &config) != ESP_OK)

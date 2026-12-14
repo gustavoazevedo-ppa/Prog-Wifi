@@ -103,6 +103,25 @@
   <div class="toolbar"><button type="button" id="btn-viewer">Reload viewer</button> <button type="button" id="btn-upload">Upload .conf</button><input type="file" id="file-upload" hidden></div>
 </div>
 
+<!-- 3b. Ethernet network (needs the admin password) -->
+<h2>Ethernet network</h2>
+<div class="note">Applies to Ethernet only (Wi-Fi always uses DHCP). DHCP falls back to a link-local 169.254.x.x address (AutoIP) when no server answers. The DNS servers are shared with Wi-Fi.</div>
+<div class="panel" id="net-panel">
+  <div class="meta" id="net-current">Not loaded. "Reload" asks for the admin user and password.</div>
+  <table id="net-form">
+    <tbody>
+      <tr><th><label for="net-mode">Mode</label></th><td><select id="net-mode"><option value="dhcp">DHCP (with AutoIP fallback)</option><option value="static">Static</option></select></td></tr>
+      <tr class="net-static"><th><label for="net-ip">IP address</label></th><td><input id="net-ip" class="mono" size="16" maxlength="15" autocomplete="off" placeholder="192.168.0.10"></td></tr>
+      <tr class="net-static"><th><label for="net-mask">Subnet mask</label></th><td><input id="net-mask" class="mono" size="16" maxlength="15" autocomplete="off" placeholder="255.255.255.0"></td></tr>
+      <tr class="net-static"><th><label for="net-gw">Gateway</label></th><td><input id="net-gw" class="mono" size="16" maxlength="15" autocomplete="off" placeholder="none"></td></tr>
+      <tr class="net-static"><th><label for="net-dns1">DNS 1</label></th><td><input id="net-dns1" class="mono" size="16" maxlength="15" autocomplete="off" placeholder="none"></td></tr>
+      <tr class="net-static"><th><label for="net-dns2">DNS 2</label></th><td><input id="net-dns2" class="mono" size="16" maxlength="15" autocomplete="off" placeholder="none"></td></tr>
+    </tbody>
+  </table>
+  <div class="toolbar"><button type="button" id="btn-net-reload">Reload</button><button type="button" id="btn-net-apply">Apply</button></div>
+  <div id="net-msg" class="note" role="status" aria-live="polite"></div>
+</div>
+
 <!-- 4. Admin -->
 <h2>Admin</h2>
 <div id="admin-msg" role="status" aria-live="polite">Actions ask for the admin user and password.</div>
@@ -710,6 +729,95 @@
     if (!confirm("ERASE all saved settings (NVS), e.g. a static IP, and reboot?\nThe device may come back with a different IP address.")) { return; }
     runRestart("/admin/format?confirm=yes", "Erasing settings...");
   });
+
+  // ---- Ethernet network ----
+  var netBusy = false;
+
+  function netMsg(text, cls) {
+    var m = document.getElementById("net-msg");
+    m.textContent = text;
+    m.className = "note" + (cls ? " " + cls : "");
+  }
+
+  function netShowFields() {
+    var isStatic = document.getElementById("net-mode").value === "static";
+    var rows = document.querySelectorAll("#net-form .net-static");
+    for (var k = 0; k < rows.length; k++) { rows[k].hidden = !isStatic; }
+  }
+
+  function netSetField(id, v) { document.getElementById(id).value = v ? v : ""; }
+
+  function netLoad() {
+    netMsg("Loading...", "");
+    getAdminJson("/admin/network")
+      .then(function (d) {
+        var cur = document.getElementById("net-current");
+        clear(cur);
+        if (!d.enabled) {
+          cur.textContent = "Ethernet is disabled in this firmware.";
+        } else {
+          metaItem(cur, "Now", or(d.ip, "no IP") + (d.mask ? " / " + d.mask : "") + " (" + or(d.tag, "-") + ")", true);
+          metaItem(cur, "Gateway", or(d.gw, "none"), true);
+          metaItem(cur, "DNS", or(d.dns1, "none") + (d.dns2 ? ", " + d.dns2 : ""), true);
+          metaItem(cur, "Link", d.link ? "up" : "down", false);
+        }
+        var s = d.saved || {};
+        document.getElementById("net-mode").value = s.mode === "static" ? "static" : "dhcp";
+        netSetField("net-ip", s.ip);
+        netSetField("net-mask", s.mask);
+        netSetField("net-gw", s.gw);
+        netSetField("net-dns1", s.dns1);
+        netSetField("net-dns2", s.dns2);
+        netShowFields();
+        netMsg("Loaded " + new Date().toLocaleTimeString(), "");
+      })
+      .catch(function (err) { netMsg("Could not load: " + err.message, "error"); });
+  }
+
+  function netApply() {
+    if (netBusy) { return; }
+    var mode = document.getElementById("net-mode").value;
+    var body = { mode: mode };
+    if (mode === "static") {
+      body.ip = document.getElementById("net-ip").value.trim();
+      body.mask = document.getElementById("net-mask").value.trim();
+      body.gw = document.getElementById("net-gw").value.trim();
+      body.dns1 = document.getElementById("net-dns1").value.trim();
+      body.dns2 = document.getElementById("net-dns2").value.trim();
+    }
+    if (!confirm("Apply this Ethernet configuration?\nThe device address may change in about a second. If you are connected through Ethernet, reopen this page at the new address.")) { return; }
+    netBusy = true;
+    netMsg("Applying...", "");
+    fetch("/admin/network", {
+      method: "POST",
+      headers: { "X-Admin": "1", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store"
+    }).then(function (res) {
+      return res.text().then(function (t) {
+        var j = null;
+        try { j = JSON.parse(t); } catch (e) { j = null; }
+        if (res.ok) {
+          var text = (j && j.message) ? j.message : "Saved.";
+          if (j && j.warning) { text += " Warning: " + j.warning + "."; }
+          netMsg(text, j && j.warning ? "error" : "");
+        } else if (res.status === 401) {
+          netMsg("Authentication required (wrong or missing credentials).", "error");
+        } else if (res.status === 409) {
+          netMsg((j && j.message ? j.message : "Busy") + ". Try again when it finishes.", "error");
+        } else {
+          netMsg((j && j.message) ? j.message : "HTTP " + res.status, "error");
+        }
+      });
+    }).catch(function (err) {
+      netMsg("Request failed: " + err.message + ". If the address changed, reopen this page at the new address.", "error");
+    }).then(function () { netBusy = false; });
+  }
+
+  document.getElementById("net-mode").addEventListener("change", netShowFields);
+  document.getElementById("btn-net-reload").addEventListener("click", netLoad);
+  document.getElementById("btn-net-apply").addEventListener("click", netApply);
+  netShowFields();
 
   refresh();
 })();
