@@ -1,5 +1,4 @@
 #include "ethernet_manager.h"
-#include <string.h>
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "esp_eth.h"
@@ -15,6 +14,8 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "wifi_manager.h"
+#include <string.h>
+
 
 #define ETHERNET_ENABLED                                                       \
   1 // 1 = Ethernet on, 0 = Ethernet disabled (driver never started, Wi-Fi only)
@@ -38,7 +39,8 @@ static esp_eth_mac_t *s_eth_mac = NULL;
 #define TAG "ETHMGR"
 #define ETH_NVS_NAMESPACE "eth"
 
-static SemaphoreHandle_t s_lock = NULL; // serializes ethernet_set_config / apply
+static SemaphoreHandle_t s_lock =
+    NULL; // serializes ethernet_set_config / apply
 
 // Forward declarations for static helpers
 static void ethernet_apply_saved_config(void);
@@ -76,8 +78,8 @@ static void eth_event_handler(void *arg, esp_event_base_t event_base,
     ethernet_get_config(&saved);
     eth_netcfg_tag_t tag =
         eth_netcfg_tag(saved.mode, lwip_ntohl(event->ip_info.ip.addr));
-    ESP_LOGI(TAG, "Ethernet Got IP: " IPSTR " (%s)",
-             IP2STR(&event->ip_info.ip), eth_netcfg_tag_text(tag));
+    ESP_LOGI(TAG, "Ethernet Got IP: " IPSTR " (%s)", IP2STR(&event->ip_info.ip),
+             eth_netcfg_tag_text(tag));
   }
 }
 
@@ -147,7 +149,7 @@ void ethernet_init(void) {
 
   esp_eth_config_t eth_config = ETH_DEFAULT_CONFIG(mac, phy);
   eth_config.check_link_period_ms =
-      200; /* default is 2000: faster link-up detection at boot */
+      100; /* default is 2000: faster link-up detection at boot */
   esp_eth_handle_t eth_handle = NULL;
   ESP_ERROR_CHECK(esp_eth_driver_install(&eth_config, &eth_handle));
   s_eth_handle = eth_handle;
@@ -259,11 +261,16 @@ static bool ethernet_save_to_nvs(const eth_netcfg_t *cfg) {
 
   if (cfg->mode == ETH_NETCFG_STATIC) {
     err = nvs_set_u8(h, "mode", ETH_NETCFG_STATIC);
-    if (err == ESP_OK) err = nvs_set_u32(h, "ip", to_net(cfg->ip));
-    if (err == ESP_OK) err = nvs_set_u32(h, "mask", to_net(cfg->mask));
-    if (err == ESP_OK) err = nvs_set_u32(h, "gw", to_net(cfg->gw));
-    if (err == ESP_OK) err = nvs_set_u32(h, "dns1", to_net(cfg->dns1));
-    if (err == ESP_OK) err = nvs_set_u32(h, "dns2", to_net(cfg->dns2));
+    if (err == ESP_OK)
+      err = nvs_set_u32(h, "ip", to_net(cfg->ip));
+    if (err == ESP_OK)
+      err = nvs_set_u32(h, "mask", to_net(cfg->mask));
+    if (err == ESP_OK)
+      err = nvs_set_u32(h, "gw", to_net(cfg->gw));
+    if (err == ESP_OK)
+      err = nvs_set_u32(h, "dns1", to_net(cfg->dns1));
+    if (err == ESP_OK)
+      err = nvs_set_u32(h, "dns2", to_net(cfg->dns2));
   } else {
     err = nvs_erase_all(h); // absent keys mean DHCP
   }
@@ -279,9 +286,10 @@ static bool ethernet_save_to_nvs(const eth_netcfg_t *cfg) {
   return true;
 }
 
-// Static: stop the DHCP client (this also stops AutoIP) and set the address. With the
-// DHCP client stopped, esp_netif_set_ip_info() clears the stale DNS servers itself, so
-// only the wanted ones are set afterwards (esp_netif_set_dns_info() rejects 0.0.0.0).
+// Static: stop the DHCP client (this also stops AutoIP) and set the address.
+// With the DHCP client stopped, esp_netif_set_ip_info() clears the stale DNS
+// servers itself, so only the wanted ones are set afterwards
+// (esp_netif_set_dns_info() rejects 0.0.0.0).
 static bool ethernet_apply_static(const eth_netcfg_t *cfg) {
   esp_err_t err = esp_netif_dhcpc_stop(s_eth_netif);
   if (err != ESP_OK && err != ESP_ERR_ESP_NETIF_DHCP_ALREADY_STOPPED) {
@@ -324,17 +332,19 @@ static bool ethernet_apply_static(const eth_netcfg_t *cfg) {
   return true;
 }
 
-// DHCP: only act when the client was stopped (static mode). A running client is left
-// alone because esp_netif_dhcpc_start() resets the IP info and would drop a valid lease.
-// Before the first link-up the client is in INIT state and starts by itself.
+// DHCP: only act when the client was stopped (static mode). A running client is
+// left alone because esp_netif_dhcpc_start() resets the IP info and would drop
+// a valid lease. Before the first link-up the client is in INIT state and
+// starts by itself.
 static bool ethernet_apply_dhcp(void) {
   esp_netif_dhcp_status_t status = ESP_NETIF_DHCP_INIT;
   esp_netif_dhcpc_get_status(s_eth_netif, &status);
   if (status != ESP_NETIF_DHCP_STOPPED) {
     return true;
   }
-  // Clear the static IP so the framework recognizes the DHCP lease as new. This also
-  // clears the static DNS servers (client stopped), and so does esp_netif_dhcpc_start().
+  // Clear the static IP so the framework recognizes the DHCP lease as new. This
+  // also clears the static DNS servers (client stopped), and so does
+  // esp_netif_dhcpc_start().
   esp_netif_ip_info_t clear_info = {0};
   esp_netif_set_ip_info(s_eth_netif, &clear_info);
 
@@ -387,8 +397,7 @@ static void ethernet_deferred_apply_task(void *arg) {
 
 // --- Public API ---
 
-eth_set_result_t ethernet_set_config(const eth_netcfg_t *cfg,
-                                     uint32_t defer_ms,
+eth_set_result_t ethernet_set_config(const eth_netcfg_t *cfg, uint32_t defer_ms,
                                      eth_netcfg_err_t *err_out) {
   eth_netcfg_err_t verr = eth_netcfg_validate(cfg);
   if (err_out != NULL) {

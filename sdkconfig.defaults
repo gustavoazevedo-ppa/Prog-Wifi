@@ -61,7 +61,7 @@ CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
 # AutoIP replaces the DHCP ARP check (LWIP_DHCP_DOES_ARP_CHECK depends on !LWIP_AUTOIP);
 # ACD (RFC 5227) is the replacement, it adds a few seconds before a lease binds.
 CONFIG_LWIP_AUTOIP=y
-CONFIG_LWIP_AUTOIP_TRIES=3
+CONFIG_LWIP_AUTOIP_TRIES=5
 CONFIG_LWIP_DHCP_DOES_ACD_CHECK=y
 
 # --- Settings that used to live only in the generated sdkconfig (menuconfig) ---
