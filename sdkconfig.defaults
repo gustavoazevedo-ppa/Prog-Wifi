@@ -25,9 +25,9 @@ CONFIG_PRE_ENCRYPTED_OTA_USE_RSA=y
 # Use common cert bundle (smaller, covers Cloudflare/AWS/Google)
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y
 
-# Reduce log level to WARN (saves flash from string literals)
-CONFIG_LOG_DEFAULT_LEVEL_WARN=y
-CONFIG_LOG_DEFAULT_LEVEL=2
+# Default log level INFO (the level the shipped firmware actually uses; the
+# committed sdkconfig had INFO, so this keeps a regenerated sdkconfig identical).
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
 
 # Task watchdog: 30s timeout, panic (reset) on trigger
 CONFIG_ESP_TASK_WDT_EN=y
@@ -63,3 +63,31 @@ CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
 CONFIG_LWIP_AUTOIP=y
 CONFIG_LWIP_AUTOIP_TRIES=3
 CONFIG_LWIP_DHCP_DOES_ACD_CHECK=y
+
+# --- Settings that used to live only in the generated sdkconfig (menuconfig) ---
+# Captured with idf.py save-defconfig so deleting sdkconfig and regenerating from
+# these defaults reproduces the shipped configuration.
+# Flash and partitions: 4 MB flash, custom OTA partition table (partitions.csv).
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+# Optimize for size.
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+# Log: compile all levels in, runtime default stays INFO.
+CONFIG_LOG_MAXIMUM_LEVEL_VERBOSE=y
+# Ethernet is the external ENC28J60 over SPI, not the internal EMAC.
+CONFIG_ETH_USE_ESP32_EMAC=n
+# IRAM savings.
+CONFIG_PERIPH_CTRL_FUNC_IN_IRAM=y
+CONFIG_RINGBUF_PLACE_FUNCTIONS_INTO_FLASH=y
+CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH=y
+CONFIG_ESP_WIFI_IRAM_OPT=n
+CONFIG_ESP_WIFI_RX_IRAM_OPT=n
+# Station only, no soft-AP.
+CONFIG_ESP_WIFI_SOFTAP_SUPPORT=n
+# HTTP client basic auth, fallback DNS, HKDF (esp_encrypted_img), MQTT 5.
+CONFIG_ESP_HTTP_CLIENT_ENABLE_BASIC_AUTH=y
+CONFIG_LWIP_FALLBACK_DNS_SERVER_SUPPORT=y
+CONFIG_LWIP_FALLBACK_DNS_SERVER_ADDRESS="8.8.8.8"
+CONFIG_MBEDTLS_HKDF_C=y
+CONFIG_MQTT_PROTOCOL_311=n
+CONFIG_MQTT_PROTOCOL_5=y

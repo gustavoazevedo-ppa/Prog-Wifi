@@ -20,7 +20,7 @@
 - Storage: NVS namespace `eth`, keys `mode` (u8), `ip`, `mask`, `gw`, `dns1`, `dns2` (u32). An absent or invalid namespace means DHCP, so a flash format returns the unit to DHCP. No `NVS_SCHEMA_VERSION` bump (still 1), because nothing existing changed.
 - DNS servers are global in lwIP (shared by Wi-Fi and Ethernet). `esp_netif_set_ip_info` / `esp_netif_dhcpc_start` clear them, so DHCP mode needs no explicit reset.
 - `/admin/network` raised `max_uri_handlers` of the HTTP server to 20.
-- **User action after pulling this change:** do NOT delete `sdkconfig`. It holds menuconfig-only settings that `sdkconfig.defaults` does not carry (single-app partition table, 2 MB flash, debug optimization, WARN log level, fallback DNS 8.8.8.8, EMAC, Wi-Fi IRAM, HTTP basic auth, MQTT5, HKDF); regenerating it from the defaults loses them. The committed `sdkconfig` already contains the AutoIP options (the 3 AutoIP / ACD lines were edited by hand and the build filled them from the defaults). A fresh checkout without that `sdkconfig` gets the AutoIP options from `sdkconfig.defaults` anyway. If `sdkconfig` is ever regenerated, recheck those menuconfig-only settings.
+- `sdkconfig.defaults` now carries every non-default setting of the shipped build (captured with `idf.py save-defconfig`: 4 MB flash, custom partition table, size optimization, log levels, fallback DNS 8.8.8.8, no EMAC, Wi-Fi IRAM options, HTTP basic auth, MQTT 5, HKDF). Deleting `sdkconfig` and rebuilding regenerates an identical file (checked; only `CONFIG_IDF_INIT_VERSION` differs). After adding a menuconfig-only setting, run `.\scripts\build.ps1 save-defconfig` and merge the new lines into `sdkconfig.defaults`, otherwise a regenerated `sdkconfig` silently loses it.
 
 ## Secrets
 
