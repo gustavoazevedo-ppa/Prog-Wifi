@@ -458,6 +458,16 @@ re-emitted when a value or the page changes. The selector port repeats the lates
 own cadence. Reading the network state must never block the bridge task.
 
 
+### Ethernet network pages
+The Ethernet IP page label carries the address source: `ETH IP DHCP`, `ETH IP AUTOIP` or `ETH IP STATIC`. After the interface pages (and before `[ENTER CENTRAL]`) two entries exist when Ethernet is enabled; they are polled every 100 ms and answer `BUSY` while a test run or macro is active (`menu_busy()`).
+- **`[ETH NETWORK]`**: RIGHT enters an edit session. PLUS or MINUS (re)select the page content, RIGHT goes to the next field, LEFT leaves the session without saving. Fields in order: Mode (PLUS / MINUS toggles DHCP and STATIC), IP, Mask, GW, DNS1, DNS2, Apply. DHCP mode skips straight to Apply.
+  - Address fields are a 12-digit editor (`ip_editor`): the digit under the cursor blinks (500 ms), LEFT / RIGHT move the cursor across digits and, at the ends, to the previous or next field, PLUS / MINUS change the digit. When the stored mask is 0 the static defaults are taken from the current netif (`eth_netcfg_defaults_for_static`).
+  - The mask page shows the prefix on line 1 (`ETH MASK /24`) and the dotted mask on line 2, because both do not fit in 16 columns.
+  - Apply is blocked while `eth_netcfg_validate` fails (the reason, up to 16 characters, is shown on line 2). A ` !WIFI` marker warns that the subnet overlaps Wi-Fi (not blocking). Apply makes one `ethernet_set_config()` call and shows `SAVED`, `FAILED` or `BUSY` for 2 s.
+  - The session is cancelled after 30 s without keys, when `menu_busy()` becomes true, or when the menu state is left. NVS is written only by Apply.
+- **`[ETH TO DHCP]`**: PLUS, then PLUS again within 5 s confirms (any other key cancels); the result `DHCP SET` or `DHCP FAILED` shows for 2 s.
+Not bench-validated (open questions H1 to H9).
+
 ## 7c. Macros (implemented)
 
 A macro is a recording of the keys a user pressed on the selector while talking to the central,

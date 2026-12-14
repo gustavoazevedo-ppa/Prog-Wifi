@@ -247,6 +247,8 @@ Code: `main/admin_api.c` / `admin_api.h`, registered by `preset_server_start()` 
 | `GET /admin/history` | The last 20 `POST /iniciar` requests since boot, newest first, including rejected ones (JSON, see below) |
 | `GET /admin/preset` | The last preset that was downloaded and decoded successfully: metadata plus the hex (JSON). `?format=text` returns only the hex string |
 | `POST /admin/preset` | Upload a preset (hex) or macro file as the request body (up to 6144 bytes, `//` comments allowed). Same detection and validation as a file fetched by `POST /iniciar`; stored in the scratchpad with source `upload` (RAM only, lost on reboot) and not replayed. Needs `X-Admin`. Replies: `200` with `{"ok":true,"message":"Stored N bytes (macro)","type":"macro","bytes":N,"crc32":"..."}`, `400` (empty, invalid hex or invalid macro, previous content kept), `409` (test run active, or selector in use), `413` (over 6144 bytes) |
+| `GET /admin/network` | Ethernet addressing: current and saved configuration (JSON, see below) |
+| `POST /admin/network` | Set Ethernet to DHCP (with AutoIP fallback) or to a static address. Needs `X-Admin`. See below |
 | `POST /console` | Open the log console port (unchanged, see above). Does not need `X-Admin` |
 
 **Replies to the `POST`s** are JSON: `{"ok":true|false,"message":"..."}`.
@@ -317,6 +319,28 @@ The history records the **request and the download**: what was asked, which pres
 - A run whose hex fails to decode does **not** replace the stored preset: it keeps the last valid one. The `seq` field tells which run loaded it, so a newer failed request can be told apart from the content shown.
 - The **Upload .conf** button of the web page (next to Reload viewer, so it works before any preset exists) sends a file to `POST /admin/preset` and reload the viewer.
 - The web page shows history and preset as two independent sections, each with its own refresh button. A history row whose CRC equals the viewer's gets an "in viewer" tag. Neither is loaded automatically, so opening the page does not trigger the password prompt.
+
+**`GET /admin/network`** (Ethernet addressing only; Wi-Fi always uses DHCP, with AutoIP as its fallback)
+```json
+{"mode":"dhcp","ip":"169.254.12.34","mask":"255.255.0.0","gw":null,"dns1":null,"dns2":null,
+ "tag":"AUTOIP","saved":{"mode":"dhcp","ip":null,"mask":null,"gw":null,"dns1":null,"dns2":null},
+ "link":true,"enabled":true}
+```
+- `mode`, `ip`, `mask`, `gw`, `dns1`, `dns2`: what the interface uses now (`null` when 0). `tag` is `DHCP`, `AUTOIP` or `STATIC`. `saved` is the stored configuration (NVS namespace `eth`; nothing stored means DHCP).
+- With `mode` `dhcp` the unit asks the DHCP server up to 3 times; if nobody answers it takes a 169.254.x.y address (AutoIP, with conflict detection). A later DHCP lease replaces it.
+
+**`POST /admin/network`** (needs `X-Admin`; JSON body up to 512 bytes)
+```json
+{"mode":"static","ip":"192.168.0.50","mask":"255.255.255.0","gw":"192.168.0.1","dns1":"8.8.8.8","dns2":""}
+```
+```json
+{"mode":"dhcp"}
+```
+- `mode`: `static` or `dhcp`. For `static`, `ip` and `mask` are required; `gw`, `dns1`, `dns2` are optional. `mask` accepts dotted (`255.255.255.0`), `24`, `/24`. A `dhcp` request ignores the other fields.
+- Reply `200`: `{"ok":true,...}`. The address changes about 800 ms after the reply, so the answer still reaches the client on the old address. If the new address is in the same subnet as the Wi-Fi interface the reply carries a `warning` field (the unit still applies it).
+- Errors: `400` (invalid field; the message names it, for example `Invalid mask ...`), `401` (no credentials), `403` (no `X-Admin`), `409` (test run in progress or another admin operation running), `413` (body over 512 bytes), `503` (Ethernet disabled in the firmware), `500` (NVS write or apply failure).
+- The DNS servers are global: the ESP-IDF resolver is shared by both interfaces, so a static Ethernet DNS also affects Wi-Fi lookups.
+- The web page (`GET /`) has an "Ethernet network" section with a Reload button (loaded on demand, not on page open) and the same fields.
 
 **Rules between tests and maintenance**
 

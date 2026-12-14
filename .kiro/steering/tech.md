@@ -13,6 +13,15 @@
 - `partitions.csv` defines the OTA layout. Changing it affects fielded units, so flag it before editing.
 - `main/idf_component.yml` declares managed dependencies only. New `main` sources must be added to `SRCS` in `main/CMakeLists.txt`, and new IDF components to `REQUIRES` / `PRIV_REQUIRES`.
 
+## Ethernet addressing
+
+- Ethernet is DHCP with AutoIP fallback, or a static address chosen by the user (`/admin/network`, selector menu). Wi-Fi is always DHCP and also gets AutoIP.
+- lwIP options live in `sdkconfig.defaults`: `CONFIG_LWIP_AUTOIP=y`, `CONFIG_LWIP_AUTOIP_TRIES=3` (DHCP attempts before AutoIP), `CONFIG_LWIP_AUTOIP_MAX_CONFLICTS=9`, `CONFIG_LWIP_AUTOIP_RATE_LIMIT_INTERVAL=20`, `CONFIG_LWIP_DHCP_DOES_ACD_CHECK=y` (replaces `DHCP_DOES_ARP_CHECK`).
+- Storage: NVS namespace `eth`, keys `mode` (u8), `ip`, `mask`, `gw`, `dns1`, `dns2` (u32). An absent or invalid namespace means DHCP, so a flash format returns the unit to DHCP. No `NVS_SCHEMA_VERSION` bump (still 1), because nothing existing changed.
+- DNS servers are global in lwIP (shared by Wi-Fi and Ethernet). `esp_netif_set_ip_info` / `esp_netif_dhcpc_start` clear them, so DHCP mode needs no explicit reset.
+- `/admin/network` raised `max_uri_handlers` of the HTTP server to 20.
+- **User action after pulling this change:** do NOT delete `sdkconfig`. It holds menuconfig-only settings that `sdkconfig.defaults` does not carry (single-app partition table, 2 MB flash, debug optimization, WARN log level, fallback DNS 8.8.8.8, EMAC, Wi-Fi IRAM, HTTP basic auth, MQTT5, HKDF); regenerating it from the defaults loses them. The committed `sdkconfig` already contains the AutoIP options (the 3 AutoIP / ACD lines were edited by hand and the build filled them from the defaults). A fresh checkout without that `sdkconfig` gets the AutoIP options from `sdkconfig.defaults` anyway. If `sdkconfig` is ever regenerated, recheck those menuconfig-only settings.
+
 ## Secrets
 
 - `cert/` (AWS certs and keys) and `main/ota_decrypt_priv.pem` are secrets. Do not print, copy or commit their contents. The checked-in `ota_decrypt_priv.pem` is a dev-only key; release swaps in the real one.
