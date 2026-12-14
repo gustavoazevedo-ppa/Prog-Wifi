@@ -58,7 +58,7 @@ off by default and has no HTTP switch yet (see D4).
 
 ## E. Stinger side
 
-The unknowns about the Stinger's HTTP client, polling interval and `exemplo.conf` details are
+The unknowns about the Stinger's HTTP client, polling interval and `preset.conf` details are
 listed in `preset-api-spec.md` ("Still unknown (Stinger side)").
 
 ## F. Macros (design in `selector-bridge-design.md` section 7c)

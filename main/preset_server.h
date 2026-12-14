@@ -8,7 +8,7 @@
 
 /**
  * Local HTTP API used by the Stinger (see docs/preset-api-spec.md):
- *   POST /iniciar  - fetch the preset (exemplo.conf) and start the tests
+ *   POST /iniciar  - fetch the preset (preset.conf) and start the tests
  *   GET  /status   - state of the current run
  *
  * The server listens on port 80 on all interfaces (Wi-Fi and Ethernet).
@@ -47,9 +47,9 @@ typedef enum
 typedef enum
 {
     PRESET_LVL_NA = 0,   /* not applicable / unknown */
-    PRESET_LVL_CUSTOMER, /* {caminho}/{cliente}/exemplo.conf */
-    PRESET_LVL_STATE,    /* {caminho}/{estado}/exemplo.conf */
-    PRESET_LVL_DEFAULT,  /* {caminho}/exemplo.conf */
+    PRESET_LVL_CUSTOMER, /* {caminho}/{cliente}/preset.conf */
+    PRESET_LVL_STATE,    /* {caminho}/{estado}/preset.conf */
+    PRESET_LVL_DEFAULT,  /* {caminho}/preset.conf */
     PRESET_LVL_NONE,     /* every location returned 404 */
 } preset_level_t;
 

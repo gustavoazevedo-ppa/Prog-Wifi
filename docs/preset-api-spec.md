@@ -17,7 +17,7 @@ The Stinger (client) tells the Prog to start a test run for a product. It sends 
 ```
 Stinger                                   Prog
    |  POST /iniciar {id, produto, ...}      |
-   |--------------------------------------->|  resolve + download exemplo.conf
+   |--------------------------------------->|  resolve + download preset.conf
    |                                        |  preset now in memory
    |  200 OK (status object, status 1)      |
    |<---------------------------------------|
@@ -87,32 +87,32 @@ Note: the original example is not valid JSON (missing comma after `id`, and a `/
 
 ### Preset file resolution
 
-The config file always has a fixed name: `exemplo.conf`. The Prog tries these locations in order and uses the first one that exists:
+The config file always has a fixed name: `preset.conf`. The Prog tries these locations in order and uses the first one that exists:
 
 | Order | URL                                  | Scope    |
 |-------|--------------------------------------|----------|
-| 1     | `{caminho}/{cliente}/exemplo.conf`   | Customer |
-| 2     | `{caminho}/{estado}/exemplo.conf`    | State    |
-| 3     | `{caminho}/exemplo.conf`             | Default  |
+| 1     | `{caminho}/{cliente}/preset.conf`   | Customer |
+| 2     | `{caminho}/{estado}/preset.conf`    | State    |
+| 3     | `{caminho}/preset.conf`             | Default  |
 
 Example with the values above:
 
-1. `https://preset.ppa.com.br/agility123/008249/exemplo.conf`
-2. `https://preset.ppa.com.br/agility123/SP/exemplo.conf`
-3. `https://preset.ppa.com.br/agility123/exemplo.conf`
+1. `https://preset.ppa.com.br/agility123/008249/preset.conf`
+2. `https://preset.ppa.com.br/agility123/SP/preset.conf`
+3. `https://preset.ppa.com.br/agility123/preset.conf`
 
 If none exist, the start fails (see error handling, still to be defined).
 
 ### Preset file format
 
-- `exemplo.conf` is a hex-encoded text representation of a binary file.
+- `preset.conf` is a hex-encoded text representation of a binary file.
 - The binary holds preset and calibration data for the equipment under test (DUT).
 - Size: a few dozen bytes up to 2 KB (binary) in the worst case. That is up to about 4 KB of hex text.
 - Current phase: the Prog downloads the file and logs its content to the console.
 
 ### Macro file (see `docs/selector-bridge-design.md` section 7c)
 
-- The same hook and the same `exemplo.conf` name and location order are used. The content is what differs: a macro is **raw text** that starts with `#`, not hex. A preset is hex digits only, so the first non-blank character (after an optional BOM) tells them apart.
+- The same hook and the same `preset.conf` name and location order are used. The content is what differs: a macro is **raw text** that starts with `#`, not hex. A preset is hex digits only, so the first non-blank character (after an optional BOM) tells them apart.
 - Format: a header line (`#` plus the central's start screen, for example `#MODEL X/V1.2`), then tokens (blanks, tabs and line breaks between tokens are optional, so `3C2c` reads like `3 C 2 c`; two numbers split by a blank add up). A number means "this many central polls with the current keys". A letter is a key event: `B` (minus, Baixo), `C` (plus, Cima), `E` (LEFT, Esquerda), `D` (RIGHT, Direita), uppercase for press and lowercase for release. Example: `3 C 2 c 4 D 1 d 10 E 2 e 30`.
 - Limits: 2048 bytes in total. The whole file is validated on download. An invalid macro returns `500`, `status: 3`, `message: ["preset file is not a valid macro"]`, and the previous scratchpad content is kept. A macro over 2048 bytes gets the same `500` with `{url}: preset file is not a valid macro (too large, max 2048 bytes)` and ends the location search (lower-priority locations are not tried). A valid macro is stored from the `#` on (a BOM and blanks before it are dropped).
 - The Prog replays the macro as soon as it is downloaded, ignoring the keys of the real selector, and shows the central's screens. `GET /status` reports `status: 1` while it replays, then `2` when the whole script was sent without protocol errors or unexpected central silence, or `3` with the cause in `message` (`macro: central not ready`, `macro: central went silent`, `macro: protocol error` or `macro: selector unavailable`). If the central has not shown its start screen yet, the Prog waits for it for up to 5 s after its last arrival in the menu before failing with `macro: central not ready`. The Prog does not compare the macro with the central model.
@@ -143,7 +143,7 @@ If none exist, the start fails (see error handling, still to be defined).
 | Run already in progress | 409 | Status object of the current run (state untouched) |
 | Firmware update download, NVS format or reboot in progress (see "Admin endpoints") | 409 | Status object with the request `id`, `status: 3` and `message: ["firmware update in progress, try again later"]` (stored state untouched) |
 | Selector in use (the Prog menu is in transparent mode or replaying a macro from the menu, see "Macro file") | 409 | Status object with the request `id`, `status: 3` and `message: ["selector in use, try again later"]` (stored state untouched). Applies to every run, not only macros |
-| No `exemplo.conf` found in any location | 404 | Status object, `status: 3` |
+| No `preset.conf` found in any location | 404 | Status object, `status: 3` |
 | Invalid hex content, or any other failure | 500 | Status object, `status: 3` |
 
 - The error body is the same object as `GET /status`, so the Stinger can reuse one parser.
@@ -181,7 +181,7 @@ Returns the state of the current run. Polled by the Stinger every X seconds. Req
 ## Typical flow
 
 1. Stinger sends `POST /iniciar` with the run info and `X-API-Key`.
-2. Prog resolves and downloads `exemplo.conf`, keeps it in memory and replies `200` right away. A separate task then sends it over UART (emulated for now) and runs the tests.
+2. Prog resolves and downloads `preset.conf`, keeps it in memory and replies `200` right away. A separate task then sends it over UART (emulated for now) and runs the tests.
 3. Stinger polls `GET /status` every X seconds.
 4. When `status` is `2` or `3`, the Stinger stops polling.
 
@@ -203,7 +203,7 @@ Details are still missing and the spec will be updated as the project goes. Unti
 - Whether it can read the body of non-200 responses.
 - Polling interval (X seconds) and request timeout. The timeout must exceed the preset download time (the UART transfer is not part of the `POST`).
 - Whether `id` is always a number or sometimes a padded string.
-- `exemplo.conf` exact format details and CA used by `preset.ppa.com.br`.
+- `preset.conf` exact format details and CA used by `preset.ppa.com.br`.
 
 ## Implementation notes (firmware)
 
@@ -310,11 +310,11 @@ The history records the **request and the download**: what was asked, which pres
 
 ```json
 {"available":true,"now_s":8077,"seq":7,"id":"1234",
- "source":"https://preset.ppa.com.br/agility123/008249/exemplo.conf","level":"customer",
+ "source":"https://preset.ppa.com.br/agility123/008249/preset.conf","level":"customer",
  "bytes":312,"crc32":"A1B2C3D4","loaded_s":7978,"hex":"00112233AABB..."}
 ```
 
-- `hex` is continuous uppercase hex, the same form as `exemplo.conf`, so it can be diffed against the server file.
+- `hex` is continuous uppercase hex, the same form as `preset.conf`, so it can be diffed against the server file.
 - Before the first successful download since boot: `{"available":false,"now_s":N}` (with `?format=text`: `404`).
 - A run whose hex fails to decode does **not** replace the stored preset: it keeps the last valid one. The `seq` field tells which run loaded it, so a newer failed request can be told apart from the content shown.
 - The **Upload .conf** button of the web page (next to Reload viewer, so it works before any preset exists) sends a file to `POST /admin/preset` and reload the viewer.
@@ -398,6 +398,6 @@ Expected: `status` 1 for about 5 s after the start, then 2. Before any run: `{"i
 | Busy | Send a second `POST` before `/status` shows 2 (use a long-running preset or shorten the wait between sends) | `409` with the current run's status object |
 | Preset not found | Use a `caminho` where none of the 3 files exist | `404`, one message per tried URL |
 | Download error | Use an unreachable host | `500`, one message per tried URL |
-| Invalid hex | Serve an `exemplo.conf` with non-hex text or odd length | `500` |
+| Invalid hex | Serve an `preset.conf` with non-hex text or odd length | `500` |
 
-Tip: to test without the real preset server, host an `exemplo.conf` (for example `00112233AABBCCDD`) on any local HTTP server, such as `python -m http.server 8000` in a folder, and use `"caminho": "http://{PC_IP}:8000/"`.
+Tip: to test without the real preset server, host an `preset.conf` (for example `00112233AABBCCDD`) on any local HTTP server, such as `python -m http.server 8000` in a folder, and use `"caminho": "http://{PC_IP}:8000/"`.

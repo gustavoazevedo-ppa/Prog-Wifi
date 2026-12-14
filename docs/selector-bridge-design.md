@@ -646,13 +646,13 @@ Transitions:
 
 - **Scratchpad:** `s_preset_bin` in `preset_server.c` (2048 bytes, decoded form). A macro is stored as
   its ASCII bytes, so the existing `GET /admin/preset` hex dump already shows it.
-- **Fetch:** the download keeps the three-URL order and the fixed name `exemplo.conf`. If the first
+- **Fetch:** the download keeps the three-URL order and the fixed name `preset.conf`. If the first
   non-blank character after an optional BOM is `#`, the file skips `hex_decode()`, is validated as a
   macro, and is copied as it is, from the `#` on (the BOM and blanks before it are not stored). An
   invalid macro fails the run with `500` and the message `preset file is not a valid macro`. Any other
   file follows the hex path unchanged.
 - **Web page:** the **Download .conf** button saves the buffer as raw text when its first byte is
-  `0x23`, and as hex otherwise. The file is then uploaded to the preset server under `exemplo.conf`.
+  `0x23`, and as hex otherwise. The file is then uploaded to the preset server under `preset.conf`.
 - **Refusal:** `POST /iniciar` is refused with `409` while the Prog is in `CENTRAL` (including
   recording). The body is the status object with the request `id`, `status: 3` and a message such as
   `selector in use, try again later`. The stored state is untouched, as for the firmware-update 409.

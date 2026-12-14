@@ -1,7 +1,7 @@
 /****************************************************************************
  * Preset / test-start HTTP API (see docs/preset-api-spec.md)
  *
- *   POST /iniciar : resolve + download exemplo.conf, "send" it to the DUT
+ *   POST /iniciar : resolve + download preset.conf, "send" it to the DUT
  *                   (logged only for now) and start a simulated test run.
  *   GET  /status  : {"id":N,"status":0..3,"message":[...]}
  ****************************************************************************/
@@ -49,7 +49,7 @@
 #define PRESET_API_KEY "abcdef12345XYZ"        /* expected X-API-Key value */
 #define CONSOLE_AUTH_USER "admin"                  /* basic auth for /console */
 #define CONSOLE_AUTH_PASS "Ppastinger123"
-#define PRESET_FILE_NAME "exemplo.conf"
+#define PRESET_FILE_NAME "preset.conf"
 #define PRESET_SIM_RUN_MS 10000                     /* simulated run: status 1 -> 2 */
 #define PRESET_SIM_ACTION_TEXT "UART: send preset to DUT and start tests (simulated)"
 #define PRESET_UART_BAUD 9600                      /* used to emulate TX time */

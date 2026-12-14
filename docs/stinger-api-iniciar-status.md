@@ -1,13 +1,13 @@
 ## Visão geral
 
 1. O Stinger envia `POST /iniciar` com os dados do produto e o caminho base dos presets.
-2. O Prog baixa o arquivo `exemplo.conf`, valida o conteúdo e armazena em memória. **A resposta do POST volta assim que o preset está em memória.** A transferência por UART e o teste rodam em uma task separada, sem travar a resposta. O andamento e o resultado são acompanhados somente pelo `GET /status` (`status: 1` enquanto transfere e testa).
+2. O Prog baixa o arquivo `preset.conf`, valida o conteúdo e armazena em memória. **A resposta do POST volta assim que o preset está em memória.** A transferência por UART e o teste rodam em uma task separada, sem travar a resposta. O andamento e o resultado são acompanhados somente pelo `GET /status` (`status: 1` enquanto transfere e testa).
 3. O Stinger consulta `GET /status` a cada X segundos até o `status` ser `2` ou `3`.
 
 ```
 Stinger                                   Prog
    |  POST /iniciar {id, produto, ...}      |
-   |--------------------------------------->|  baixa e valida exemplo.conf
+   |--------------------------------------->|  baixa e valida preset.conf
    |  200 {"id":1234,"status":1,...}        |
    |<---------------------------------------|
    |  GET /status  (a cada X segundos)      |
@@ -65,16 +65,16 @@ Regras de tolerância:
 
 ### Resolução do preset
 
-O arquivo sempre se chama `exemplo.conf`. O Prog tenta nesta ordem e usa o primeiro que existir:
+O arquivo sempre se chama `preset.conf`. O Prog tenta nesta ordem e usa o primeiro que existir:
 
 | Ordem | URL (com os valores do exemplo) |
 |-------|---------------------------------|
-| 1 | `https://preset.ppa.com.br/agility123/008249/exemplo.conf` (cliente) |
-| 2 | `https://preset.ppa.com.br/agility123/SP/exemplo.conf` (estado) |
-| 3 | `https://preset.ppa.com.br/agility123/exemplo.conf` (padrão) |
+| 1 | `https://preset.ppa.com.br/agility123/008249/preset.conf` (cliente) |
+| 2 | `https://preset.ppa.com.br/agility123/SP/preset.conf` (estado) |
+| 3 | `https://preset.ppa.com.br/agility123/preset.conf` (padrão) |
 
 Qualquer falha em uma URL (404, timeout, 5xx, TLS) leva à próxima. O conteúdo do arquivo é texto hexadecimal (maiúsculo ou minúsculo, espaços e quebras de linha são ignorados, sem prefixo `0x`), com no máximo 6144 caracteres.
-**Macro:** o mesmo arquivo `exemplo.conf`, na mesma ordem de busca, pode conter uma macro em vez de um preset. Uma macro é texto puro (não hexadecimal) e começa com `#`, por exemplo `#MODELO X/V1.2` na primeira linha, seguida de números (quantidade de polls da central com as teclas atuais) e letras de tecla (`B` baixo, `C` cima, `E` esquerda, `D` direita para pressionar, minúsculas para soltar), no máximo 2048 bytes. O Prog valida o arquivo ao baixar, reproduz a macro logo em seguida e o `/status` segue o mesmo formato: `status: 1` durante a reprodução, `2` se o script foi enviado por completo sem erro de protocolo nem silêncio inesperado da central, `3` com a causa em `message` caso contrário (`macro: central not ready`, `macro: central went silent`, `macro: protocol error` ou `macro: selector unavailable`). Se a central ainda não mostrou a tela inicial, o Prog espera até 5 s após a última chegada ao menu antes de falhar com `macro: central not ready`. O Prog não confere a macro com o modelo da central. Detalhes em `docs/selector-bridge-design.md`, seção 7c.
+**Macro:** o mesmo arquivo `preset.conf`, na mesma ordem de busca, pode conter uma macro em vez de um preset. Uma macro é texto puro (não hexadecimal) e começa com `#`, por exemplo `#MODELO X/V1.2` na primeira linha, seguida de números (quantidade de polls da central com as teclas atuais) e letras de tecla (`B` baixo, `C` cima, `E` esquerda, `D` direita para pressionar, minúsculas para soltar), no máximo 2048 bytes. O Prog valida o arquivo ao baixar, reproduz a macro logo em seguida e o `/status` segue o mesmo formato: `status: 1` durante a reprodução, `2` se o script foi enviado por completo sem erro de protocolo nem silêncio inesperado da central, `3` com a causa em `message` caso contrário (`macro: central not ready`, `macro: central went silent`, `macro: protocol error` ou `macro: selector unavailable`). Se a central ainda não mostrou a tela inicial, o Prog espera até 5 s após a última chegada ao menu antes de falhar com `macro: central not ready`. O Prog não confere a macro com o modelo da central. Detalhes em `docs/selector-bridge-design.md`, seção 7c.
 
 ### Exemplo no Postman
 
@@ -111,7 +111,7 @@ O corpo de todas as respostas (exceto `401`) tem o mesmo formato do `/status`: `
 | **200** | Preset encontrado e teste iniciado | `{"id":1234,"status":1,"message":[]}` |
 | 400 | JSON inválido, `id` ausente, etc. | `status: 3` e a causa em `message` |
 | 401 | `X-API-Key` ausente ou errada | vazio |
-| 404 | `exemplo.conf` não existe em nenhuma das 3 URLs | `status: 3`, uma mensagem por URL tentada |
+| 404 | `preset.conf` não existe em nenhuma das 3 URLs | `status: 3`, uma mensagem por URL tentada |
 | 409 | Já existe um teste em andamento | estado do teste atual (o estado dele não é alterado) |
 | 409 | Atualização de firmware, formatação ou reboot em andamento | `status: 3`, `"firmware update in progress, try again later"` |
 | 409 | O seletor está em uso: o menu do Prog está em modo transparente ou reproduzindo uma macro pelo menu. Vale para qualquer execução, não só macros | `status: 3`, `"selector in use, try again later"` (o estado armazenado não é alterado) |
@@ -139,9 +139,9 @@ Exemplos de resposta:
 
 // 404 - nenhum arquivo encontrado
 {"id":1234,"status":3,"message":[
-  "https://preset.ppa.com.br/agility123/008249/exemplo.conf: not found (404)",
-  "https://preset.ppa.com.br/agility123/SP/exemplo.conf: not found (404)",
-  "https://preset.ppa.com.br/agility123/exemplo.conf: not found (404)"]}
+  "https://preset.ppa.com.br/agility123/008249/preset.conf: not found (404)",
+  "https://preset.ppa.com.br/agility123/SP/preset.conf: not found (404)",
+  "https://preset.ppa.com.br/agility123/preset.conf: not found (404)"]}
 
 // 409 - já em execução
 {"id":1233,"status":1,"message":[]}
@@ -231,7 +231,7 @@ Clique em **Send** a cada poucos segundos e observe o campo `status`. Pare quand
 
 ## Testar sem o servidor de presets real
 
-Hospede um `exemplo.conf` com, por exemplo, `00112233AABBCCDD` em um servidor local (`python -m http.server 8000` na pasta do arquivo) e use `"caminho": "http://{IP_DO_PC}:8000/"`.
+Hospede um `preset.conf` com, por exemplo, `00112233AABBCCDD` em um servidor local (`python -m http.server 8000` na pasta do arquivo) e use `"caminho": "http://{IP_DO_PC}:8000/"`.
 
 ## Pontos em aberto (lado Stinger)
 
