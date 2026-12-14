@@ -230,6 +230,7 @@ bool selector_bridge_start(const selector_translator_t *translator)
         .to_bridge = s_bridge_in,
         .from_bridge = s_panel_in,
         .reply_gate_closed = s_tr->gate_closed_at_start,
+        .tx_invert = SELECTOR_CENTRAL_TX_INVERT,
     };
     const selector_port_cfg_t selector_cfg = {
         .role = SELECTOR_ROLE_HOST,
@@ -246,6 +247,7 @@ bool selector_bridge_start(const selector_translator_t *translator)
         .reply_timeout_ms = REPLY_TIMEOUT_MS,
         .to_bridge = s_bridge_in,
         .from_bridge = s_selector_in,
+        .tx_invert = SELECTOR_PANEL_TX_INVERT,
     };
 
     s_panel = selector_port_start(&panel_cfg);

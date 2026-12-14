@@ -152,6 +152,10 @@ static esp_err_t port_uart_init(const selector_port_cfg_t *cfg)
     {
         err = uart_set_pin(cfg->uart, cfg->tx_pin, cfg->rx_pin, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
     }
+    if (err == ESP_OK && cfg->tx_invert)
+    {
+        err = uart_set_line_inverse(cfg->uart, UART_SIGNAL_TXD_INV);
+    }
     if (err != ESP_OK)
     {
         uart_driver_delete(cfg->uart);
