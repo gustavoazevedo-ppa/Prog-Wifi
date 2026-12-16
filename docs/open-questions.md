@@ -11,7 +11,8 @@ How to read it:
 - Resolved items are logged at the end, so they are not asked again.
 
 The frame tap (`selector_bridge_set_tap(true)`) is the main instrument for the bench items. It is
-off by default and has no HTTP switch yet (see D4).
+off by default. On the log console (port 2323) press `t` to turn it on and off (it is off again when
+the client disconnects) and `r` to show or skip repeated frames. There is no HTTP switch yet (see D4).
 
 ---
 

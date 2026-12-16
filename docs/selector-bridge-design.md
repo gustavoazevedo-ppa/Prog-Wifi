@@ -230,6 +230,7 @@ typedef struct
     uint32_t down_poll_ms;       // host role: poll interval while it does not answer, 100
     uint32_t refresh_ms;         // host role: resend the screen after this long unchanged, 1000
     uint32_t reply_timeout_ms;   // host role: time allowed after the end of the host frame, 30
+    uint32_t screen_reply_timeout_ms; // host role: same for a screen frame, 120 (0 = reply_timeout_ms)
 } selector_port_cfg_t;
 ```
 
@@ -272,7 +273,15 @@ message interface. It does not touch the bridge or the translators.
 Runs its own schedule, independent of the central. One request at a time: the next frame goes out
 when the reply to the previous one is complete (or timed out) and its slot has come. A reply
 is expected `reply_timeout_ms` after the end of the host frame (the selector answers 3 to 4 ms
-after it, measured).
+after it, measured). After a screen frame the wait is `screen_reply_timeout_ms` (120 ms): while it
+redraws the LCD the selector answers about 50 ms after the end of the frame (bench capture with the
+tap). With the short wait the host sent the next frame, often a beep, while the selector was still
+busy, and the beep was lost.
+
+A reply is matched to the frame it answers: every reply echoes the function that was sent (`'S'`,
+`'?'`, `'B'`, `'L'`), and only a reply with the function of the frame in flight ends the wait.
+A late reply to an earlier frame still counts as link alive and updates the key state, but does not
+end the wait for the frame sent after it.
 
 - State DOWN: send a `'?'` poll every `down_poll_ms` until a valid reply arrives, then UP.
 - State UP: a slot every `poll_ms`. The default frame is the `'?'` poll, because keys are only
@@ -746,8 +755,10 @@ Implementation notes (phase 1, built, not yet run on hardware):
 - `selector_bridge_set_tap(true)` logs valid frames in hex at INFO level on both ports (tags
   `SEL_PANEL` and `SEL_HOST`). A frame identical to the previous one in the same direction on the
   same port is skipped, and the next different frame says how many repeats were skipped
-  (`TAP_CHANGES_ONLY` in `selector_port.c`, set it to 0 to log every frame). The default in
-  `selector_port.c` is currently on (`s_tap`), and there is no HTTP switch yet.
+  (skipping repeats is the default, `selector_bridge_set_tap_changes_only(false)` logs every
+  frame). The tap is off at boot. On the remote log console (port 2323) the key `t` turns it on
+  and off and `r` turns the skipping of repeated frames on and off; the tap is always switched
+  off again when the console client disconnects. There is no HTTP switch.
 - Observed on the bench with the tap: after the fixed-rate change the host replies arrive exactly
   100 ms apart, a key reply is followed by the new menu screen about 40 ms later (within one
   cycle), and the link stayed up with the screen unchanged for about 85 s (846 identical replies).
