@@ -90,6 +90,9 @@ typedef struct {
                        // change
   uint32_t reply_timeout_ms; // host role: time allowed, after the end of the
                              // host frame, for the reply to complete
+  uint32_t screen_reply_timeout_ms; // host role: same, for a screen frame (the
+                                    // selector answers late while it redraws);
+                                    // 0 = use reply_timeout_ms
   QueueHandle_t to_bridge;   // selector_evt_t, written by the port
   QueueHandle_t from_bridge; // selector_msg_t, read by the port
   bool reply_gate_closed;    // selector role: start with the reply gate closed

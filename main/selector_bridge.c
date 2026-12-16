@@ -31,6 +31,10 @@
 #define DOWN_POLL_MS 100
 #define REFRESH_MS 1000
 #define REPLY_TIMEOUT_MS 30 // measured: the reply starts 3-4 ms after the frame and takes 8 ms
+// A changed screen keeps the selector busy redrawing: its reply was seen about 50 ms after the end
+// of the frame (bench capture), so the wait is longer. Sending the next frame (a beep) earlier
+// lost it.
+#define SCREEN_REPLY_TIMEOUT_MS 120
 
 // Central side: delay between the end of the central's frame and the start of the Prog's reply.
 // The real selector answers 3-4 ms after the frame (measured); some centrals need a longer gap.
@@ -245,6 +249,7 @@ bool selector_bridge_start(const selector_translator_t *translator)
         .down_poll_ms = DOWN_POLL_MS,
         .refresh_ms = REFRESH_MS,
         .reply_timeout_ms = REPLY_TIMEOUT_MS,
+        .screen_reply_timeout_ms = SCREEN_REPLY_TIMEOUT_MS,
         .to_bridge = s_bridge_in,
         .from_bridge = s_selector_in,
         .tx_invert = SELECTOR_PANEL_TX_INVERT,

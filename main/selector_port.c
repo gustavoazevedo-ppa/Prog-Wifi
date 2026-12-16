@@ -55,6 +55,7 @@ struct selector_port
     uint32_t screen_tx_ms;   // when the screen was last sent
     uint8_t last_keys;
     bool keys_known;
+    uint8_t host_sent_func; // host role: function of the frame whose reply is awaited
 
     // Frame tap: last frame logged per direction (0 = RX, 1 = TX), to skip repeats
     struct
@@ -560,6 +561,7 @@ static size_t host_send_next(selector_port_t *p, uint32_t now)
     size_t len = selector_encode(&m, out);
     if (len > 0)
     {
+        p->host_sent_func = out[3];
         uart_write_bytes(p->cfg.uart, (const char *)out, len);
         port_tap(p, "TX", out, len);
     }
@@ -581,7 +583,12 @@ static void host_handle_frame(selector_port_t *p, const selector_frame_t *frame,
     port_tap(p, "RX", frame->bytes, frame->len);
     p->stats.frames_ok++;
     p->last_valid_ms = now;
-    *awaiting = false;
+    // Every reply echoes the function it answers. A late reply to an earlier frame (a screen the
+    // selector was still redrawing) must not end the wait for the reply to the frame sent since
+    if (frame->len > 3 && frame->bytes[3] == p->host_sent_func)
+    {
+        *awaiting = false;
+    }
 
     if (!p->link_up)
     {
@@ -637,7 +644,12 @@ static void host_task(void *arg)
             size_t len = host_send_next(p, now);
             uint32_t airtime_ms = (uint32_t)((len * 10 * 1000 + p->cfg.baud - 1) / p->cfg.baud);
             awaiting = true;
-            deadline = now + airtime_ms + p->cfg.reply_timeout_ms;
+            uint32_t reply_ms = p->cfg.reply_timeout_ms;
+            if (p->host_sent_func == SELECTOR_FUNC_SCREEN && p->cfg.screen_reply_timeout_ms > 0)
+            {
+                reply_ms = p->cfg.screen_reply_timeout_ms;
+            }
+            deadline = now + airtime_ms + reply_ms;
         }
 
         int n = uart_read_bytes(p->cfg.uart, &byte, 1, pdMS_TO_TICKS(PORT_READ_TIMEOUT_MS));
