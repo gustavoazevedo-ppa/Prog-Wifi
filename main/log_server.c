@@ -19,6 +19,7 @@
 #include "esp_timer.h"
 #include "lwip/sockets.h"
 #include "log_server.h"
+#include "selector_bridge.h"
 
 #define TAG "LOGSRV"
 
@@ -279,23 +280,47 @@ static int wait_for_client(int ls)
     }
 }
 
-static void stream_to_client(int cs)
+/* Telnet option negotiation (IAC ...) bytes are skipped so they are never read as keys */
+#define TELNET_IAC 0xFF
+
+/* Handles one key typed by the client. Returns false when the socket failed. */
+static bool handle_key(int cs, char key)
+{
+    char msg[64];
+    int m = 0;
+
+    if (key == 't' || key == 'T')
+    {
+        selector_bridge_set_tap(!selector_bridge_get_tap());
+        m = snprintf(msg, sizeof(msg), "\r\n[frame tap %s]\r\n", selector_bridge_get_tap() ? "ON" : "OFF");
+    }
+    else if (key == 'r' || key == 'R')
+    {
+        selector_bridge_set_tap_changes_only(!selector_bridge_get_tap_changes_only());
+        m = snprintf(msg, sizeof(msg), "\r\n[tap repeated frames: %s]\r\n",
+                     selector_bridge_get_tap_changes_only() ? "SKIPPED" : "SHOWN");
+    }
+    return m <= 0 || send_all(cs, msg, (size_t)m);
+}
+
+static void stream_loop(int cs)
 {
     int one = 1;
     struct timeval snd = {.tv_sec = LOG_SEND_TIMEOUT_S, .tv_usec = 0};
     setsockopt(cs, SOL_SOCKET, SO_SNDTIMEO, &snd, sizeof(snd));
     setsockopt(cs, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
 
-    static const char banner[] = "--- Prog Wi-Fi log console (read-only) ---\r\n";
+    static const char banner[] = "--- Prog Wi-Fi log console (keys: t = frame tap, r = tap repeats) ---\r\n";
     if (!send_all(cs, banner, sizeof(banner) - 1))
     {
         return;
     }
     uint32_t pos = ring_start_pos();
+    int iac = 0; /* 0 = plain, 1 = after IAC, 2 = after IAC WILL/WONT/DO/DONT */
 
     while (1)
     {
-        /* Ignore anything the client types; detect disconnects */
+        /* Act on the tap keys, ignore the rest of what the client types; detect disconnects */
         fd_set rfds;
         FD_ZERO(&rfds);
         FD_SET(cs, &rfds);
@@ -303,11 +328,30 @@ static void stream_to_client(int cs)
         int r = select(cs + 1, &rfds, NULL, NULL, &tv);
         if (r > 0 && FD_ISSET(cs, &rfds))
         {
-            char discard[32];
-            int k = recv(cs, discard, sizeof(discard), MSG_DONTWAIT);
+            unsigned char in[32];
+            int k = recv(cs, in, sizeof(in), MSG_DONTWAIT);
             if (k == 0 || (k < 0 && errno != EWOULDBLOCK && errno != EAGAIN))
             {
                 return;
+            }
+            for (int i = 0; i < k; i++)
+            {
+                if (iac == 1)
+                {
+                    iac = (in[i] >= 251 && in[i] <= 254) ? 2 : 0;
+                }
+                else if (iac == 2)
+                {
+                    iac = 0;
+                }
+                else if (in[i] == TELNET_IAC)
+                {
+                    iac = 1;
+                }
+                else if (!handle_key(cs, (char)in[i]))
+                {
+                    return;
+                }
             }
         }
 
@@ -336,6 +380,13 @@ static void stream_to_client(int cs)
             }
         }
     }
+}
+
+/* The tap is a debugging aid for this session only: it is always off when the client leaves */
+static void stream_to_client(int cs)
+{
+    stream_loop(cs);
+    selector_bridge_set_tap(false);
 }
 
 static void log_task(void *arg)

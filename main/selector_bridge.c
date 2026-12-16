@@ -286,3 +286,18 @@ void selector_bridge_set_tap(bool on)
 {
     selector_port_set_tap(on);
 }
+
+bool selector_bridge_get_tap(void)
+{
+    return selector_port_get_tap();
+}
+
+void selector_bridge_set_tap_changes_only(bool on)
+{
+    selector_port_set_tap_changes_only(on);
+}
+
+bool selector_bridge_get_tap_changes_only(void)
+{
+    return selector_port_get_tap_changes_only();
+}

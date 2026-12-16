@@ -137,5 +137,10 @@ bool selector_port_set_suspended(selector_port_t *port, bool suspend,
 // skipped, and the next different frame says how many repeats were skipped
 // (TAP_CHANGES_ONLY in selector_port.c).
 void selector_port_set_tap(bool on);
+bool selector_port_get_tap(void);
+
+// true (default) = skip repeated frames as described above, false = log every frame.
+void selector_port_set_tap_changes_only(bool on);
+bool selector_port_get_tap_changes_only(void);
 
 #endif // SELECTOR_PORT_H

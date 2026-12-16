@@ -66,10 +66,9 @@ struct selector_port
     uint32_t tap_gen;
 };
 
-// 1 = the tap logs a frame only when it differs from the previous one in the same direction
-// (the screen and the idle key replies repeat every 100 ms), 0 = log every frame
-#define TAP_CHANGES_ONLY 1
-
+// true = the tap logs a frame only when it differs from the previous one in the same direction
+// (the screen and the idle key replies repeat every 100 ms), false = log every frame
+static volatile bool s_tap_changes_only = true;
 static volatile bool s_tap = false;
 static volatile uint32_t s_tap_gen; // bumped each time the tap is turned on: forgets the last frames
 
@@ -87,6 +86,22 @@ void selector_port_set_tap(bool on)
     s_tap = on;
 }
 
+bool selector_port_get_tap(void)
+{
+    return s_tap;
+}
+
+void selector_port_set_tap_changes_only(bool on)
+{
+    s_tap_gen++; // forget the last frames, so the next one is always shown
+    s_tap_changes_only = on;
+}
+
+bool selector_port_get_tap_changes_only(void)
+{
+    return s_tap_changes_only;
+}
+
 // dir is "RX" or "TX"
 static void port_tap(selector_port_t *p, const char *dir, const uint8_t *buf, size_t len)
 {
@@ -96,23 +111,24 @@ static void port_tap(selector_port_t *p, const char *dir, const uint8_t *buf, si
     }
 
     uint32_t skipped = 0;
-#if TAP_CHANGES_ONLY
     if (p->tap_gen != s_tap_gen)
     {
         memset(p->tap_last, 0, sizeof(p->tap_last));
         p->tap_gen = s_tap_gen;
     }
-    __typeof__(p->tap_last[0]) *last = &p->tap_last[dir[0] == 'T' ? 1 : 0];
-    if (last->len == len && memcmp(last->bytes, buf, len) == 0)
+    if (s_tap_changes_only)
     {
-        last->repeats++;
-        return;
+        __typeof__(p->tap_last[0]) *last = &p->tap_last[dir[0] == 'T' ? 1 : 0];
+        if (last->len == len && memcmp(last->bytes, buf, len) == 0)
+        {
+            last->repeats++;
+            return;
+        }
+        skipped = last->repeats;
+        memcpy(last->bytes, buf, len);
+        last->len = (uint8_t)len;
+        last->repeats = 0;
     }
-    skipped = last->repeats;
-    memcpy(last->bytes, buf, len);
-    last->len = (uint8_t)len;
-    last->repeats = 0;
-#endif
 
     char line[SELECTOR_MAX_FRAME * 3 + 1];
     size_t pos = 0;

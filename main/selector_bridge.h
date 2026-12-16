@@ -83,5 +83,10 @@ void selector_bridge_get_stats(selector_bridge_stats_t *out);
 // Logs valid frames on both ports (hex, INFO level), skipping a frame that repeats the previous
 // one in the same direction.
 void selector_bridge_set_tap(bool on);
+bool selector_bridge_get_tap(void);
+
+// true (default) = skip repeated frames, false = log every frame.
+void selector_bridge_set_tap_changes_only(bool on);
+bool selector_bridge_get_tap_changes_only(void);
 
 #endif // SELECTOR_BRIDGE_H

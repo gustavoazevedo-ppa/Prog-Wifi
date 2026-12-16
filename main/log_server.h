@@ -15,7 +15,9 @@
  *   - if nobody connects within the window the port is closed.
  * Connect with e.g. `nc <ip> 2323` or `telnet <ip> 2323`. The most recent log
  * lines (RAM ring buffer) are sent first, then new lines are streamed.
- * Input from the client is ignored.
+ * The only input handled is two single-key commands for the selector frame tap:
+ * 't' toggles the tap (always off again when the client disconnects) and 'r'
+ * toggles skipping of repeated frames. Other input is ignored.
  */
 
 #define LOG_SERVER_PORT 2323
