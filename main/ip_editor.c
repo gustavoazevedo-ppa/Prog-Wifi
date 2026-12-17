@@ -9,8 +9,7 @@ static unsigned octet_value(const ip_editor_t *ed, int octet)
 
 static void clamp_octet(ip_editor_t *ed, int octet)
 {
-    if (octet_value(ed, octet) > 255u)
-    {
+    if (octet_value(ed, octet) > 255u) {
         uint8_t *d = &ed->d[octet * 3];
         d[0] = 2;
         d[1] = 5;
@@ -20,8 +19,7 @@ static void clamp_octet(ip_editor_t *ed, int octet)
 
 void ip_editor_set(ip_editor_t *ed, uint32_t ip_host)
 {
-    for (int i = 0; i < 4; i++)
-    {
+    for (int i = 0; i < 4; i++) {
         unsigned v = (ip_host >> (24 - 8 * i)) & 0xFFu;
         ed->d[i * 3] = (uint8_t)(v / 100u);
         ed->d[i * 3 + 1] = (uint8_t)((v / 10u) % 10u);
@@ -33,11 +31,9 @@ void ip_editor_set(ip_editor_t *ed, uint32_t ip_host)
 uint32_t ip_editor_get(const ip_editor_t *ed)
 {
     uint32_t ip = 0;
-    for (int i = 0; i < 4; i++)
-    {
+    for (int i = 0; i < 4; i++) {
         unsigned v = octet_value(ed, i);
-        if (v > 255u)
-        {
+        if (v > 255u) {
             v = 255u;
         }
         ip = (ip << 8) | v;
@@ -48,10 +44,8 @@ uint32_t ip_editor_get(const ip_editor_t *ed)
 void ip_editor_format(const ip_editor_t *ed, char out[16])
 {
     int n = 0;
-    for (int i = 0; i < IP_EDITOR_DIGITS; i++)
-    {
-        if (i > 0 && i % 3 == 0)
-        {
+    for (int i = 0; i < IP_EDITOR_DIGITS; i++) {
+        if (i > 0 && i % 3 == 0) {
             out[n++] = '.';
         }
         out[n++] = (char)('0' + ed->d[i]);
@@ -80,8 +74,7 @@ void ip_editor_down(ip_editor_t *ed)
 
 bool ip_editor_next(ip_editor_t *ed)
 {
-    if (ed->pos >= IP_EDITOR_DIGITS - 1)
-    {
+    if (ed->pos >= IP_EDITOR_DIGITS - 1) {
         return false;
     }
     ed->pos++;
@@ -90,8 +83,7 @@ bool ip_editor_next(ip_editor_t *ed)
 
 bool ip_editor_prev(ip_editor_t *ed)
 {
-    if (ed->pos == 0)
-    {
+    if (ed->pos == 0) {
         return false;
     }
     ed->pos--;

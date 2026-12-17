@@ -23,8 +23,7 @@
 #define LOG_SERVER_PORT 2323
 #define LOG_SERVER_WINDOW_S 30
 
-typedef enum
-{
+typedef enum {
     LOG_OPEN_STARTED,  /* port opened now */
     LOG_OPEN_EXTENDED, /* already waiting for a client: window restarted */
     LOG_OPEN_BUSY,     /* a client is connected right now */

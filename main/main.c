@@ -42,8 +42,7 @@ static void boot_health_timer_cb(TimerHandle_t timer)
 static bool netif_has_ip(esp_netif_t *netif)
 {
     esp_netif_ip_info_t info;
-    if (netif == NULL || esp_netif_get_ip_info(netif, &info) != ESP_OK)
-    {
+    if (netif == NULL || esp_netif_get_ip_info(netif, &info) != ESP_OK) {
         return false;
     }
     return info.ip.addr != 0;
@@ -51,20 +50,17 @@ static bool netif_has_ip(esp_netif_t *netif)
 
 static void status_led_task(void *arg)
 {
-    while (1)
-    {
+    while (1) {
         vTaskDelay(pdMS_TO_TICKS(2000));
 
         // The OTA process owns the ETH LED while it runs (it blinks it)
-        if (ota_button_leds_busy())
-        {
+        if (ota_button_leds_busy()) {
             continue;
         }
 
         // LEDs are active-low (0 = on)
         bool wifi_connected = false;
-        if (s_wifi_event_group != NULL)
-        {
+        if (s_wifi_event_group != NULL) {
             wifi_connected = (xEventGroupGetBits(s_wifi_event_group) & WIFI_CONNECTED_BIT) != 0;
         }
         gpio_set_level(WIFI_LED_PIN, wifi_connected ? 0 : 1);
@@ -82,8 +78,7 @@ void app_main(void)
 
     // Initialize NVS.
     ret = nvs_flash_init();
-    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND)
-    {
+    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         ESP_ERROR_CHECK(nvs_flash_erase());
         ret = nvs_flash_init();
     }
@@ -139,12 +134,9 @@ void app_main(void)
     // (Deliberately NOT gated on getting an IP: a unit booted without a cable must not
     // lose a good update on its next reset.) If a bad OTA crashes before here, or the
     // server fails to start, the bootloader reverts to the previous image.
-    if (preset_server_running())
-    {
+    if (preset_server_running()) {
         esp_ota_mark_app_valid_cancel_rollback();
-    }
-    else
-    {
+    } else {
         ESP_LOGE(TAG, "HTTP server not running: firmware NOT marked valid (rollback stays armed)");
     }
 
@@ -154,8 +146,7 @@ void app_main(void)
     // (resets the panic counter so normal operation isn't penalized)
     TimerHandle_t health_timer = xTimerCreate(
         "boot_health", pdMS_TO_TICKS(30000), pdFALSE, NULL, boot_health_timer_cb);
-    if (health_timer != NULL)
-    {
+    if (health_timer != NULL) {
         xTimerStart(health_timer, 0);
     }
 }

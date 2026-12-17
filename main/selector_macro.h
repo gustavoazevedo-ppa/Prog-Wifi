@@ -22,8 +22,7 @@
 #define SELECTOR_MACRO_NUM_MAX 65535
 #define SELECTOR_MACRO_POPUP_MAX 40 // buffer for a normalized pop-up (two rows of 16 plus "/" plus NUL)
 
-typedef enum
-{
+typedef enum {
     SELECTOR_MACRO_OK = 0,
     SELECTOR_MACRO_ERR_TOO_LONG, // more than SELECTOR_MACRO_MAX bytes
     SELECTOR_MACRO_ERR_NO_HEADER,

@@ -17,11 +17,11 @@
 
 /* Helper to stringify a macro value */
 #define STRINGIFY_(x) #x
-#define STRINGIFY(x)  STRINGIFY_(x)
+#define STRINGIFY(x) STRINGIFY_(x)
 
 /* OTA manifest URLs — per hardware version */
-#define OTA_MANIFEST_URL       "https://download.citrox.com.br/fw/hw" STRINGIFY(HW_VERSION) "/firmware.json"
-#define OTA_MANIFEST_URL_BETA  "https://download.citrox.com.br/fw/hw" STRINGIFY(HW_VERSION) "/beta.json"
+#define OTA_MANIFEST_URL "https://download.citrox.com.br/fw/hw" STRINGIFY(HW_VERSION) "/firmware.json"
+#define OTA_MANIFEST_URL_BETA "https://download.citrox.com.br/fw/hw" STRINGIFY(HW_VERSION) "/beta.json"
 
 /**
  * @brief Initialize the OTA button handler.

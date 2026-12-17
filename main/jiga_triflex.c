@@ -14,13 +14,13 @@
 
 /* Rows of set 10 (Full Range). */
 static const jiga_tf_step_t s_set10[] = {
-    { CMD_FWR,                true,  JIGA_GUARD_START  },
-    { CMD_FWR | CMD_HIGHSP,   true,  JIGA_GUARD_STOP   },
-    { CMD_STOP,               false, JIGA_GUARD_NONE   },
-    { CMD_REV,                true,  JIGA_GUARD_RETURN },
-    { CMD_REV | CMD_HIGHSP,   true,  JIGA_GUARD_END    },
-    { CMD_REV,                true,  JIGA_GUARD_NONE   },
-    { CMD_STOP,               false, JIGA_GUARD_NONE   },
+    {CMD_FWR, true, JIGA_GUARD_START},
+    {CMD_FWR | CMD_HIGHSP, true, JIGA_GUARD_STOP},
+    {CMD_STOP, false, JIGA_GUARD_NONE},
+    {CMD_REV, true, JIGA_GUARD_RETURN},
+    {CMD_REV | CMD_HIGHSP, true, JIGA_GUARD_END},
+    {CMD_REV, true, JIGA_GUARD_NONE},
+    {CMD_STOP, false, JIGA_GUARD_NONE},
 };
 
 /*
@@ -34,25 +34,37 @@ static const jiga_tf_step_t s_set10[] = {
  * banner path applies. Bench unverified. Facility and Facility Axis use it with id 'L' (J13).
  */
 static const jiga_tf_step_t s_set20[] = {
-    { CMD_FWR,                true,  JIGA_GUARD_START  },
-    { CMD_FWR | CMD_REV,      true,  JIGA_GUARD_STOP   },
-    { CMD_STOP,               false, JIGA_GUARD_NONE   },
-    { CMD_HIGHSP,             true,  JIGA_GUARD_RETURN },
-    { CMD_HIGHSP | CMD_REV,   true,  JIGA_GUARD_END    },
-    { CMD_STOP,               false, JIGA_GUARD_NONE   },
-    { CMD_STOP,               false, JIGA_GUARD_NONE   },
+    {CMD_FWR, true, JIGA_GUARD_START},
+    {CMD_FWR | CMD_REV, true, JIGA_GUARD_STOP},
+    {CMD_STOP, false, JIGA_GUARD_NONE},
+    {CMD_HIGHSP, true, JIGA_GUARD_RETURN},
+    {CMD_HIGHSP | CMD_REV, true, JIGA_GUARD_END},
+    {CMD_STOP, false, JIGA_GUARD_NONE},
+    {CMD_STOP, false, JIGA_GUARD_NONE},
 };
 
 static const jiga_triflex_def_t s_full_range_def = {
-    JIGA_TRIFLEX_ID_CONNECT, "full_range", s_set10, ARRAY_LEN(s_set10), TRIFLEX_CYCLES,
+    JIGA_TRIFLEX_ID_CONNECT,
+    "full_range",
+    s_set10,
+    ARRAY_LEN(s_set10),
+    TRIFLEX_CYCLES,
 };
 
 static const jiga_triflex_def_t s_connect_def = {
-    JIGA_TRIFLEX_ID_CONNECT, "connect", s_set20, ARRAY_LEN(s_set20), TRIFLEX_CYCLES,
+    JIGA_TRIFLEX_ID_CONNECT,
+    "connect",
+    s_set20,
+    ARRAY_LEN(s_set20),
+    TRIFLEX_CYCLES,
 };
 
 static const jiga_triflex_def_t s_facility_def = {
-    JIGA_TRIFLEX_ID_FACILITY, "facility", s_set20, ARRAY_LEN(s_set20), TRIFLEX_CYCLES,
+    JIGA_TRIFLEX_ID_FACILITY,
+    "facility",
+    s_set20,
+    ARRAY_LEN(s_set20),
+    TRIFLEX_CYCLES,
 };
 
 /* One row per test. A test with enabled = false has its table but cannot be selected yet. */
@@ -64,9 +76,9 @@ typedef struct
 } test_row_t;
 
 static const test_row_t s_tests[] = {
-    { JIGA_TEST_FULL_RANGE, &s_full_range_def, true  },
-    { JIGA_TEST_CONNECT,    &s_connect_def,    true  },
-    { JIGA_TEST_FACILITY,   &s_facility_def,   true  },
+    {JIGA_TEST_FULL_RANGE, &s_full_range_def, true},
+    {JIGA_TEST_CONNECT, &s_connect_def, true},
+    {JIGA_TEST_FACILITY, &s_facility_def, true},
 };
 
 /*
@@ -83,18 +95,16 @@ typedef struct
 } window_t;
 
 static const window_t s_windows[JIGA_GUARD_COUNT] = {
-    [JIGA_GUARD_START]  = {  50, 150, 65450, 65500 },
-    [JIGA_GUARD_STOP]   = { 700, 900, 64650, 64800 },
-    [JIGA_GUARD_RETURN] = { 500, 600, 64900, 65000 },
-    [JIGA_GUARD_END]    = {  10, 100, 65400, 65550 },
+    [JIGA_GUARD_START] = {50, 150, 65450, 65500},
+    [JIGA_GUARD_STOP] = {700, 900, 64650, 64800},
+    [JIGA_GUARD_RETURN] = {500, 600, 64900, 65000},
+    [JIGA_GUARD_END] = {10, 100, 65400, 65550},
 };
 
 const jiga_triflex_def_t *jiga_triflex_def_for(jiga_test_t test)
 {
-    for (size_t i = 0; i < ARRAY_LEN(s_tests); i++)
-    {
-        if (s_tests[i].test == test)
-        {
+    for (size_t i = 0; i < ARRAY_LEN(s_tests); i++) {
+        if (s_tests[i].test == test) {
             return s_tests[i].enabled ? s_tests[i].def : NULL;
         }
     }
@@ -105,15 +115,13 @@ static uint32_t total_limit_for(const jiga_triflex_def_t *def)
 {
     uint32_t guard_rows = 0;
 
-    for (unsigned i = 0; i < def->count; i++)
-    {
-        if (def->steps[i].guard != JIGA_GUARD_NONE)
-        {
+    for (unsigned i = 0; i < def->count; i++) {
+        if (def->steps[i].guard != JIGA_GUARD_NONE) {
             guard_rows++;
         }
     }
     return (uint32_t)def->count * JIGA_TRIFLEX_HOLD_U * def->cycles * JIGA_MS_PER_U + JIGA_TRIFLEX_READY_MS +
-           def->cycles * guard_rows * JIGA_TRIFLEX_WINDOW_TIMEOUT_MS + JIGA_TOTAL_MARGIN_MS;
+        def->cycles * guard_rows * JIGA_TRIFLEX_WINDOW_TIMEOUT_MS + JIGA_TOTAL_MARGIN_MS;
 }
 
 static void finish(jiga_triflex_t *t, jiga_run_t state, jiga_fail_t reason)
@@ -156,20 +164,17 @@ void jiga_triflex_start(jiga_triflex_t *t, uint32_t now_ms)
 
 void jiga_triflex_on_response(jiga_triflex_t *t, const jiga_response_t *r, uint32_t now_ms)
 {
-    if (t->state != JIGA_RUN_RUNNING || r == NULL || r->family != JIGA_FAMILY_TRIFLEX)
-    {
+    if (t->state != JIGA_RUN_RUNNING || r == NULL || r->family != JIGA_FAMILY_TRIFLEX) {
         return;
     }
     t->t_rx = now_ms;
     t->rx_in_step = true;
     t->last_enc = jiga_wire_triflex_encoder(r);
-    if (t->last_enc != t->enc_ref)
-    {
+    if (t->last_enc != t->enc_ref) {
         t->enc_ref = t->last_enc;
         t->t_enc = now_ms;
     }
-    if (!t->ready_seen)
-    {
+    if (!t->ready_seen) {
         t->ready_seen = true;
         t->t_ready = now_ms;
     }
@@ -187,15 +192,13 @@ static bool guard_ok(jiga_triflex_t *t, jiga_guard_t guard)
     bool a;
     bool b;
 
-    if (guard == JIGA_GUARD_NONE || guard >= JIGA_GUARD_COUNT)
-    {
+    if (guard == JIGA_GUARD_NONE || guard >= JIGA_GUARD_COUNT) {
         return true;
     }
     w = &s_windows[guard];
     a = in_window(t->last_enc, w->a_lo, w->a_hi);
     b = in_window(t->last_enc, w->b_lo, w->b_hi);
-    switch (guard)
-    {
+    switch (guard) {
     case JIGA_GUARD_START:
         t->seen_a = t->seen_a || a;
         t->seen_b = t->seen_b || b;
@@ -212,14 +215,12 @@ static bool guard_ok(jiga_triflex_t *t, jiga_guard_t guard)
 static void advance(jiga_triflex_t *t, uint32_t now_ms)
 {
     t->index++;
-    if (t->index >= t->def->count)
-    {
+    if (t->index >= t->def->count) {
         t->index = 0;
         t->cycle++;
         t->seen_a = false; /* side marks are cleared every cycle (the original never clears them) */
         t->seen_b = false;
-        if (t->cycle >= t->def->cycles)
-        {
+        if (t->cycle >= t->def->cycles) {
             finish(t, JIGA_RUN_PASS, JIGA_FAIL_NONE);
             return;
         }
@@ -233,19 +234,15 @@ static void run_row(jiga_triflex_t *t, uint32_t now_ms)
     uint32_t hold_ms = (uint32_t)JIGA_TRIFLEX_HOLD_U * JIGA_MS_PER_U;
     uint32_t elapsed = now_ms - t->t_step;
 
-    if (s->moving && (uint32_t)(now_ms - t->t_enc) >= JIGA_TRIFLEX_ENC_STALL_MS)
-    {
+    if (s->moving && (uint32_t)(now_ms - t->t_enc) >= JIGA_TRIFLEX_ENC_STALL_MS) {
         finish(t, JIGA_RUN_FAIL, JIGA_FAIL_ENC_NO_PULSE);
         return;
     }
-    if (elapsed < hold_ms || !t->rx_in_step)
-    {
+    if (elapsed < hold_ms || !t->rx_in_step) {
         return;
     }
-    if (!guard_ok(t, s->guard))
-    {
-        if (elapsed - hold_ms >= JIGA_TRIFLEX_WINDOW_TIMEOUT_MS)
-        {
+    if (!guard_ok(t, s->guard)) {
+        if (elapsed - hold_ms >= JIGA_TRIFLEX_WINDOW_TIMEOUT_MS) {
             finish(t, JIGA_RUN_FAIL, JIGA_FAIL_WINDOW_TIMEOUT);
         }
         return;
@@ -261,12 +258,9 @@ static void fill_out(const jiga_triflex_t *t, jiga_out_t *out)
     out->family = JIGA_FAMILY_TRIFLEX;
     out->cycle = t->cycle;
     out->req.id = t->def->id;
-    if (t->state == JIGA_RUN_RUNNING)
-    {
+    if (t->state == JIGA_RUN_RUNNING) {
         out->req.cmd1 = t->in_ready ? CMD_STOP : t->def->steps[t->index].cmd;
-    }
-    else
-    {
+    } else {
         out->stop_len = 1;
         out->stop[0].id = t->def->id;
         out->stop[0].cmd1 = CMD_STOP;
@@ -275,31 +269,21 @@ static void fill_out(const jiga_triflex_t *t, jiga_out_t *out)
 
 void jiga_triflex_poll(jiga_triflex_t *t, uint32_t now_ms, jiga_out_t *out)
 {
-    if (t->state == JIGA_RUN_RUNNING)
-    {
-        if ((uint32_t)(now_ms - t->t_start) >= t->total_limit_ms)
-        {
+    if (t->state == JIGA_RUN_RUNNING) {
+        if ((uint32_t)(now_ms - t->t_start) >= t->total_limit_ms) {
             finish(t, JIGA_RUN_FAIL, JIGA_FAIL_TOTAL_TIMEOUT);
-        }
-        else if ((uint32_t)(now_ms - t->t_rx) >= t->resp_timeout_ms)
-        {
+        } else if ((uint32_t)(now_ms - t->t_rx) >= t->resp_timeout_ms) {
             finish(t, JIGA_RUN_FAIL, JIGA_FAIL_NO_RESPONSE);
-        }
-        else if (t->in_ready)
-        {
-            if (t->ready_seen && (uint32_t)(now_ms - t->t_ready) >= t->ready_ms)
-            {
+        } else if (t->in_ready) {
+            if (t->ready_seen && (uint32_t)(now_ms - t->t_ready) >= t->ready_ms) {
                 t->in_ready = false;
                 begin_row(t, now_ms);
             }
-        }
-        else
-        {
+        } else {
             run_row(t, now_ms);
         }
     }
-    if (out != NULL)
-    {
+    if (out != NULL) {
         fill_out(t, out);
     }
 }
@@ -307,12 +291,10 @@ void jiga_triflex_poll(jiga_triflex_t *t, uint32_t now_ms, jiga_out_t *out)
 void jiga_triflex_abort(jiga_triflex_t *t, uint32_t now_ms, jiga_out_t *out)
 {
     (void)now_ms;
-    if (t->state == JIGA_RUN_RUNNING)
-    {
+    if (t->state == JIGA_RUN_RUNNING) {
         finish(t, JIGA_RUN_FAIL, JIGA_FAIL_ABORTED);
     }
-    if (out != NULL)
-    {
+    if (out != NULL) {
         fill_out(t, out);
     }
 }

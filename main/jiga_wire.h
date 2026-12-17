@@ -34,8 +34,7 @@
 #define JIGA_TRIFLEX_CMD_HIGHSP 0x10
 #define JIGA_MAX_FRAME 32
 
-typedef enum
-{
+typedef enum {
     JIGA_FAMILY_POP = 0,
     JIGA_FAMILY_TRIFLEX
 } jiga_family_t;

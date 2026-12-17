@@ -43,8 +43,7 @@
 #define SELECTOR_KEY_RIGHT 0x08 // "->", formerly SEL
 #define SELECTOR_KEY_OK 0x10    // center key (5-key selector); never sent to the central
 
-typedef enum
-{
+typedef enum {
     SELECTOR_DROP_NONE = 0,
     SELECTOR_DROP_BAD_SIZE,
     SELECTOR_DROP_BAD_STOP,
@@ -58,8 +57,7 @@ typedef enum
 
 // Downstream = central to selector (screen, poll, beep, backlight).
 // Upstream = selector to central (key state).
-typedef enum
-{
+typedef enum {
     SELECTOR_DIR_DOWNSTREAM = 0,
     SELECTOR_DIR_UPSTREAM
 } selector_dir_t;
@@ -75,8 +73,7 @@ typedef struct
     char row[SELECTOR_LCD_ROWS][SELECTOR_LCD_COLS]; // space padded, not NUL terminated
 } selector_screen_t;
 
-typedef enum
-{
+typedef enum {
     SELECTOR_MSG_SCREEN = 0,
     SELECTOR_MSG_POLL,
     SELECTOR_MSG_BEEP,
@@ -87,8 +84,7 @@ typedef enum
 typedef struct
 {
     selector_msg_type_t type;
-    union
-    {
+    union {
         selector_screen_t screen;
         struct
         {
@@ -107,8 +103,7 @@ typedef struct
     } u;
 } selector_msg_t;
 
-typedef enum
-{
+typedef enum {
     SELECTOR_DECODE_MSG = 0, // msg is filled
     SELECTOR_DECODE_ALIVE,   // valid reply that carries no key state (replies to 'B' / 'L')
     SELECTOR_DECODE_DROP     // *reason says why

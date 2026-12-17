@@ -16,15 +16,13 @@
 static int s_checks;
 static int s_failed;
 
-#define CHECK(cond)                                                          \
-    do                                                                       \
-    {                                                                        \
-        s_checks++;                                                          \
-        if (!(cond))                                                         \
-        {                                                                    \
-            s_failed++;                                                      \
-            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);           \
-        }                                                                    \
+#define CHECK(cond)                                                \
+    do {                                                           \
+        s_checks++;                                                \
+        if (!(cond)) {                                             \
+            s_failed++;                                            \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+        }                                                          \
     } while (0)
 
 /* ---------------- jiga_wire ---------------- */
@@ -45,8 +43,7 @@ static void make_resp(uint8_t *r, uint8_t enc, bool ok)
     r[1] = 0x0D;
     r[2] = 'J';
     r[9] = enc;
-    if (ok)
-    {
+    if (ok) {
         r[4] = 'O';
         r[5] = 'K';
     }
@@ -55,10 +52,8 @@ static void make_resp(uint8_t *r, uint8_t enc, bool ok)
 static int feed_all(jiga_parser_t *p, const uint8_t *b, size_t n, jiga_response_t *out)
 {
     int count = 0;
-    for (size_t i = 0; i < n; i++)
-    {
-        if (jiga_wire_parser_feed(p, b[i], out))
-        {
+    for (size_t i = 0; i < n; i++) {
+        if (jiga_wire_parser_feed(p, b[i], out)) {
             count++;
         }
     }
@@ -177,12 +172,9 @@ static jiga_out_t run_sim(jiga_pop_t *t, sim_t *sim, uint32_t max_ms)
 
     jiga_pop_start(t, now);
     jiga_pop_poll(t, now, &out);
-    for (; now < max_ms && out.state == JIGA_RUN_RUNNING; now++)
-    {
-        if (!sim->silent && now - last_ans >= sim->answer_every_ms)
-        {
-            if (out.req.cmd1 == 1 && !sim->same_enc)
-            {
+    for (; now < max_ms && out.state == JIGA_RUN_RUNNING; now++) {
+        if (!sim->silent && now - last_ans >= sim->answer_every_ms) {
+            if (out.req.cmd1 == 1 && !sim->same_enc) {
                 enc = (uint8_t)(enc + 3);
             }
             jiga_response_t r = make_pop(enc, sim->ok);
@@ -267,9 +259,8 @@ static void test_triflex_wire(void)
 
     /* Encoder extraction. */
     {
-        static const uint16_t v[] = { 0x0000, 0x00FF, 0x0100, 0xFFFF, 0xFF00 };
-        for (size_t i = 0; i < sizeof(v) / sizeof(v[0]); i++)
-        {
+        static const uint16_t v[] = {0x0000, 0x00FF, 0x0100, 0xFFFF, 0xFF00};
+        for (size_t i = 0; i < sizeof(v) / sizeof(v[0]); i++) {
             tf_resp(r, 17, 'C', v[i]);
             CHECK(feed_all(&p, r, 17, &resp) == 1);
             CHECK(jiga_wire_triflex_encoder(&resp) == v[i]);
@@ -326,8 +317,7 @@ static void test_triflex_wire(void)
     s[n++] = 0x7E;
     s[n++] = 0x13;
     s[n++] = 'L';
-    for (int i = 0; i < 7; i++)
-    {
+    for (int i = 0; i < 7; i++) {
         s[n++] = 0x22;
     }
     n += tf_resp(s + n, 17, 'C', 0x0BBB); /* starts at byte 10, the candidate ends at byte 18 */
@@ -361,8 +351,7 @@ static void test_triflex_wire(void)
         uint8_t big[160];
         size_t bn = 0;
 
-        for (int i = 0; i < 4; i++)
-        {
+        for (int i = 0; i < 4; i++) {
             bn += tf_resp(big + bn, (i & 1) ? 19 : 17, 'C', (uint16_t)i);
             big[bn - 3] ^= 0x01; /* checksum byte of this frame is now wrong */
         }
@@ -391,8 +380,7 @@ static void test_legero(void)
     CHECK(jiga_pop_def_for(JIGA_TEST_NONE) == NULL);
     {
         uint32_t sum = 0;
-        for (unsigned i = 0; i < def->cycle_count; i++)
-        {
+        for (unsigned i = 0; i < def->cycle_count; i++) {
             sum += def->cycle[i].hold_u;
         }
         CHECK(sum == 4150);
@@ -485,15 +473,13 @@ static void test_hibrida_axis(void)
     CHECK(def != legero);
 
     /* Same rows as Legero except CMD2, which is 0 everywhere. */
-    for (unsigned i = 0; def != NULL && i < def->cycle_count; i++)
-    {
+    for (unsigned i = 0; def != NULL && i < def->cycle_count; i++) {
         CHECK(def->cycle[i].cmd1 == legero->cycle[i].cmd1);
         CHECK(def->cycle[i].hold_u == legero->cycle[i].hold_u);
         CHECK(def->cycle[i].check == legero->cycle[i].check);
         CHECK(def->cycle[i].cmd2 == 0);
     }
-    for (unsigned i = 0; def != NULL && i < def->final_count; i++)
-    {
+    for (unsigned i = 0; def != NULL && i < def->final_count; i++) {
         CHECK(def->final[i].cmd1 == legero->final[i].cmd1);
         CHECK(def->final[i].hold_u == legero->final[i].hold_u);
         CHECK(def->final[i].check == legero->final[i].check);
@@ -570,8 +556,7 @@ static void test_sp(void)
 
     CHECK(def != NULL && def->cycle_count == 11 && def->final_count == 2 && def->cycles == 3);
     CHECK(def->stop_cmd2 == 0);
-    for (unsigned i = 0; def != NULL && i < def->cycle_count; i++)
-    {
+    for (unsigned i = 0; def != NULL && i < def->cycle_count; i++) {
         sum += def->cycle[i].hold_u;
         CHECK(def->cycle[i].check == JIGA_CHK_NONE);
         CHECK(def->cycle[i].cmd2 == 0);
@@ -665,8 +650,7 @@ typedef struct
 
 static bool tf_cmd_valid(uint8_t cmd, bool set20)
 {
-    if (set20)
-    {
+    if (set20) {
         return cmd == 0x00 || cmd == 0x04 || cmd == 0x0C || cmd == 0x10 || cmd == 0x18;
     }
     return cmd == 0x00 || cmd == 0x04 || cmd == 0x14 || cmd == 0x08 || cmd == 0x18;
@@ -674,10 +658,8 @@ static bool tf_cmd_valid(uint8_t cmd, bool set20)
 
 static double tf_rate(uint8_t cmd, bool set20)
 {
-    if (set20)
-    {
-        switch (cmd)
-        {
+    if (set20) {
+        switch (cmd) {
         case 0x04:
             return 40.0 / 254.0;
         case 0x0C:
@@ -690,8 +672,7 @@ static double tf_rate(uint8_t cmd, bool set20)
             return 0.0;
         }
     }
-    switch (cmd)
-    {
+    switch (cmd) {
     case 0x04:
         return 40.0 / 254.0;
     case 0x14:
@@ -718,83 +699,63 @@ static void tf_run(tf_sim_t *sim, jiga_triflex_t *t, uint32_t max_ms, uint32_t a
     memset(res, 0, sizeof(*res));
     jiga_wire_parser_init(&p, JIGA_FAMILY_TRIFLEX);
     jiga_triflex_start(t, t0);
-    for (now = t0 + 1; now <= t0 + max_ms; now++)
-    {
+    for (now = t0 + 1; now <= t0 + max_ms; now++) {
         jiga_out_t out;
 
-        if (sim->stall_cmd == 0 || cmd != sim->stall_cmd)
-        {
+        if (sim->stall_cmd == 0 || cmd != sim->stall_cmd) {
             sim->pos += tf_rate(cmd, sim->set20) * sim->scale;
         }
-        if (sim->pos < 30.0)
-        {
+        if (sim->pos < 30.0) {
             sim->pos = 30.0;
         }
-        if (sim->flip_at_ms != 0 && now - t0 == sim->flip_at_ms)
-        {
+        if (sim->flip_at_ms != 0 && now - t0 == sim->flip_at_ms) {
             sim->side_b = !sim->side_b;
         }
-        if (!sim->silent && (now - t0) % 10 == 0)
-        {
+        if (!sim->silent && (now - t0) % 10 == 0) {
             uint16_t enc = (uint16_t)(sim->freeze ? 30.0 : sim->pos);
             size_t n;
 
-            if (sim->wiggle)
-            {
+            if (sim->wiggle) {
                 enc = (uint16_t)(30 + (sim->resp_count & 1));
             }
             sim->resp_count++;
-            if (sim->side_b)
-            {
+            if (sim->side_b) {
                 enc = (uint16_t)(65536 - enc);
             }
             n = tf_resp(buf, sim->resp_len ? sim->resp_len : 17,
                         sim->resp_id ? sim->resp_id : (sim->id ? sim->id : 'C'), enc);
-            for (size_t i = 0; i < n; i++)
-            {
-                if (jiga_wire_parser_feed(&p, buf[i], &resp))
-                {
-                    if (res->first_resp_ms == 0)
-                    {
+            for (size_t i = 0; i < n; i++) {
+                if (jiga_wire_parser_feed(&p, buf[i], &resp)) {
+                    if (res->first_resp_ms == 0) {
                         res->first_resp_ms = now;
                     }
                     jiga_triflex_on_response(t, &resp, now);
                 }
             }
         }
-        if (abort_at_ms != 0 && now - t0 == abort_at_ms)
-        {
+        if (abort_at_ms != 0 && now - t0 == abort_at_ms) {
             jiga_triflex_abort(t, now, &out);
-        }
-        else
-        {
+        } else {
             jiga_triflex_poll(t, now, &out);
         }
         res->out = out;
-        if (out.state != JIGA_RUN_RUNNING)
-        {
+        if (out.state != JIGA_RUN_RUNNING) {
             break;
         }
         cmd = out.req.cmd1;
-        if (sim->cycle_flip && out.cycle == 1)
-        {
-            if (sim->flip_state == 0)
-            {
+        if (sim->cycle_flip && out.cycle == 1) {
+            if (sim->flip_state == 0) {
                 sim->side_b = !sim->side_b; /* cycle 2 starts on the other side: START marks it */
                 sim->flip_state = 1;
-            }
-            else if (sim->flip_state == 1 && (cmd == 0x14 || (sim->set20 && cmd == 0x0C)))
-            {
+            } else if (sim->flip_state == 1 && (cmd == 0x14 || (sim->set20 && cmd == 0x0C))) {
                 sim->side_b = !sim->side_b; /* back before STOP is checked */
                 sim->flip_state = 2;
             }
         }
-        if (out.req.id != (sim->id ? sim->id : 'C') || !tf_cmd_valid(cmd, sim->set20))
-        {
+        if (out.req.id != (sim->id ? sim->id : 'C') || !tf_cmd_valid(cmd, sim->set20)) {
             res->bad_cmd = true;
         }
-        if (cmd != 0 && res->first_motor_ms == 0)
-        {
+        if (cmd != 0 && res->first_motor_ms == 0) {
             res->first_motor_ms = now;
         }
     }
@@ -802,7 +763,7 @@ static void tf_run(tf_sim_t *sim, jiga_triflex_t *t, uint32_t max_ms, uint32_t a
     res->reason = res->out.reason;
     res->end_ms = now - t0;
     res->stop_ok = res->out.state != JIGA_RUN_RUNNING && res->out.stop_len == 1 &&
-                   res->out.stop[0].id == (sim->id ? sim->id : 'C') && res->out.stop[0].cmd1 == 0 && res->out.family == JIGA_FAMILY_TRIFLEX;
+        res->out.stop[0].id == (sim->id ? sim->id : 'C') && res->out.stop[0].cmd1 == 0 && res->out.family == JIGA_FAMILY_TRIFLEX;
 }
 
 static void tf_sim_init(tf_sim_t *sim, bool side_b)
@@ -828,8 +789,7 @@ static void test_triflex(void)
     CHECK(jiga_pop_def_for(JIGA_TEST_FULL_RANGE) == NULL);
 
     /* Pass on side A and on side B. */
-    for (int side = 0; side < 2; side++)
-    {
+    for (int side = 0; side < 2; side++) {
         tf_sim_init(&sim, side == 1);
         jiga_triflex_init(&t, def);
         tf_run(&sim, &t, SIM_MS_SHORT, 0, &res);
@@ -939,21 +899,19 @@ static void test_triflex(void)
 /* Connect: id 'C', set 20 (banner path of the original). */
 static void test_triflex_connect(void)
 {
-    static const uint8_t rows[7] = { 0x04, 0x0C, 0x00, 0x10, 0x18, 0x00, 0x00 };
+    static const uint8_t rows[7] = {0x04, 0x0C, 0x00, 0x10, 0x18, 0x00, 0x00};
     const jiga_triflex_def_t *def = jiga_triflex_def_for(JIGA_TEST_CONNECT);
     jiga_triflex_t t;
     tf_sim_t sim;
     tf_result_t res;
 
     CHECK(def != NULL && def->id == 'C' && def->count == 7 && def->cycles == 3);
-    for (unsigned i = 0; def != NULL && i < 7; i++)
-    {
+    for (unsigned i = 0; def != NULL && i < 7; i++) {
         CHECK(def->steps[i].cmd == rows[i]);
     }
     CHECK(def != jiga_triflex_def_for(JIGA_TEST_FULL_RANGE));
 
-    for (int side = 0; side < 2; side++)
-    {
+    for (int side = 0; side < 2; side++) {
         tf_sim_init(&sim, side == 1);
         sim.set20 = true;
         jiga_triflex_init(&t, def);
@@ -984,24 +942,21 @@ static void test_triflex_connect(void)
 /* Facility and Facility Axis: id 'L', set 20, 17 and 19 byte responses. */
 static void test_triflex_facility(void)
 {
-    static const uint8_t rows[7] = { 0x04, 0x0C, 0x00, 0x10, 0x18, 0x00, 0x00 };
-    static const uint8_t lens[2] = { 17, 19 };
+    static const uint8_t rows[7] = {0x04, 0x0C, 0x00, 0x10, 0x18, 0x00, 0x00};
+    static const uint8_t lens[2] = {17, 19};
     const jiga_triflex_def_t *def = jiga_triflex_def_for(JIGA_TEST_FACILITY);
     jiga_triflex_t t;
     tf_sim_t sim;
     tf_result_t res;
 
     CHECK(def != NULL && def->id == 'L' && def->count == 7 && def->cycles == 3);
-    for (unsigned i = 0; def != NULL && i < 7; i++)
-    {
+    for (unsigned i = 0; def != NULL && i < 7; i++) {
         CHECK(def->steps[i].cmd == rows[i]);
     }
     CHECK(def != jiga_triflex_def_for(JIGA_TEST_CONNECT));
 
-    for (int li = 0; li < 2; li++)
-    {
-        for (int side = 0; side < 2; side++)
-        {
+    for (int li = 0; li < 2; li++) {
+        for (int side = 0; side < 2; side++) {
             tf_sim_init(&sim, side == 1);
             sim.set20 = true;
             sim.id = 'L';

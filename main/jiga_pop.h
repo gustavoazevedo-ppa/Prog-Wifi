@@ -28,8 +28,7 @@
 
 #define JIGA_POP_RESP_TIMEOUT_MS 1000
 
-typedef enum
-{
+typedef enum {
     JIGA_CHK_NONE = 0,
     JIGA_CHK_ENC_B, /* store the encoder as reference B */
     JIGA_CHK_ENC_A, /* store the encoder as A */

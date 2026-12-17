@@ -29,33 +29,33 @@
 
 #define TAG "OTA_BTN"
 
-#define OTA_BUTTON_PIN      GPIO_NUM_34
-#define WIFI_LED_PIN        GPIO_NUM_33
-#define MQTT_LED_PIN        GPIO_NUM_32
+#define OTA_BUTTON_PIN GPIO_NUM_34
+#define WIFI_LED_PIN GPIO_NUM_33
+#define MQTT_LED_PIN GPIO_NUM_32
 
 /* Flag: when true, OTA process owns the LEDs — other tasks must not touch them */
 static volatile bool s_leds_busy = false;
 
 /* Button is active-low (pressed = 0) */
-#define BUTTON_PRESSED()    (gpio_get_level(OTA_BUTTON_PIN) == 0)
+#define BUTTON_PRESSED() (gpio_get_level(OTA_BUTTON_PIN) == 0)
 
 /* Hold time required to trigger OTA process (ms) */
-#define HOLD_THRESHOLD_MS   10000
+#define HOLD_THRESHOLD_MS 10000
 
 /* LED blink periods (ms) for each stage */
-#define BLINK_SLOW_MS       500
-#define BLINK_MEDIUM_MS     250
-#define BLINK_FAST_MS       100
-#define BLINK_FASTEST_MS    50
+#define BLINK_SLOW_MS 500
+#define BLINK_MEDIUM_MS 250
+#define BLINK_FAST_MS 100
+#define BLINK_FASTEST_MS 50
 
 /* How long to blink at fastest speed before reset (ms) */
-#define DONE_BLINK_DURATION_MS  3000
+#define DONE_BLINK_DURATION_MS 3000
 
 /* Polling interval for button state (ms) */
-#define POLL_INTERVAL_MS    50
+#define POLL_INTERVAL_MS 50
 
 /* Max size for manifest JSON download (bytes) */
-#define MANIFEST_MAX_SIZE   1024
+#define MANIFEST_MAX_SIZE 1024
 
 /* --------------------------------------------------------------------------
  * LED blink task — runs independently, blinks at s_blink_interval_ms rate
@@ -133,8 +133,10 @@ static int semver_compare(const char *a, const char *b)
     sscanf(a, "%d.%d.%d", &a_major, &a_minor, &a_patch);
     sscanf(b, "%d.%d.%d", &b_major, &b_minor, &b_patch);
 
-    if (a_major != b_major) return a_major - b_major;
-    if (a_minor != b_minor) return a_minor - b_minor;
+    if (a_major != b_major)
+        return a_major - b_major;
+    if (a_minor != b_minor)
+        return a_minor - b_minor;
     return a_patch - b_patch;
 }
 
@@ -200,7 +202,7 @@ static esp_err_t download_manifest(const char *manifest_url, char *out_buf, size
 /* On-device RSA-3072 private key, embedded via EMBED_TXTFILES in CMakeLists.txt.
  * Used to unwrap the AES-GCM session key of a pre-encrypted OTA image. */
 extern const char ota_decrypt_priv_pem_start[] asm("_binary_ota_decrypt_priv_pem_start");
-extern const char ota_decrypt_priv_pem_end[]   asm("_binary_ota_decrypt_priv_pem_end");
+extern const char ota_decrypt_priv_pem_end[] asm("_binary_ota_decrypt_priv_pem_end");
 
 /**
  * @brief esp_https_ota decrypt callback — feeds each downloaded chunk through
@@ -265,8 +267,10 @@ static esp_err_t ota_decrypt_cb(decrypt_cb_arg_t *args, void *user_ctx)
 static esp_err_t ota_check_and_apply(const char *manifest_url, uint8_t *progress_pct, bool apply, bool leds,
                                      char *remote_ver, size_t remote_ver_len)
 {
-    if (progress_pct) *progress_pct = 0;
-    if (remote_ver && remote_ver_len > 0) remote_ver[0] = '\0';
+    if (progress_pct)
+        *progress_pct = 0;
+    if (remote_ver && remote_ver_len > 0)
+        remote_ver[0] = '\0';
 
     /* Step 1: Download manifest */
     char manifest_buf[MANIFEST_MAX_SIZE];
@@ -331,7 +335,8 @@ static esp_err_t ota_check_and_apply(const char *manifest_url, uint8_t *progress
     }
 
     ESP_LOGI(TAG, "Newer firmware found (%s), downloading from: %s", remote_version, firmware_url);
-    if (progress_pct) *progress_pct = 10;
+    if (progress_pct)
+        *progress_pct = 10;
 
     /* Step 4: Start the pre-encryption decrypt layer. The image on S3 is
      * RSA-3072 wrapped; esp_encrypted_img unwraps it on-device using the
@@ -377,7 +382,8 @@ static esp_err_t ota_check_and_apply(const char *manifest_url, uint8_t *progress
     int downloaded = 0;
 
     /* Start LED blink — slow initially, speeds up with progress */
-    if (leds) led_blink_start(BLINK_SLOW_MS);
+    if (leds)
+        led_blink_start(BLINK_SLOW_MS);
 
     while (1) {
         err = esp_https_ota_perform(ota_handle);
@@ -396,7 +402,8 @@ static esp_err_t ota_check_and_apply(const char *manifest_url, uint8_t *progress
         }
         break;
     }
-    if (leds) led_blink_stop();
+    if (leds)
+        led_blink_stop();
 
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "OTA perform failed: %s", esp_err_to_name(err));
@@ -406,7 +413,8 @@ static esp_err_t ota_check_and_apply(const char *manifest_url, uint8_t *progress
         return err;
     }
 
-    if (progress_pct) *progress_pct = 95;
+    if (progress_pct)
+        *progress_pct = 95;
 
     /* Finalize the decrypt layer before committing the image. A failure here
      * means the complete image wasn't decrypted, so treat it as an OTA abort. */
@@ -425,7 +433,8 @@ static esp_err_t ota_check_and_apply(const char *manifest_url, uint8_t *progress
         return err;
     }
 
-    if (progress_pct) *progress_pct = 100;
+    if (progress_pct)
+        *progress_pct = 100;
     ESP_LOGI(TAG, "OTA update successful, new version: %s", remote_version);
 
     cJSON_Delete(root);

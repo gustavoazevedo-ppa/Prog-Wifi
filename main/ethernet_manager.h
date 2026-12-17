@@ -22,11 +22,11 @@ bool ethernet_get_link(int *speed_mbps, bool *full_duplex);
 // (u32, network byte order). An empty namespace means DHCP (the default, also after an
 // NVS format). DHCP mode runs the lwIP DHCP client with AutoIP as the fallback.
 typedef enum {
-  ETH_SET_OK = 0,
-  ETH_SET_INVALID,   // *err_out says which field
-  ETH_SET_DISABLED,  // ETHERNET_ENABLED is 0 or the driver is not up
-  ETH_SET_NVS_FAIL,
-  ETH_SET_APPLY_FAIL // saved, but applying to the interface failed
+    ETH_SET_OK = 0,
+    ETH_SET_INVALID,   // *err_out says which field
+    ETH_SET_DISABLED,  // ETHERNET_ENABLED is 0 or the driver is not up
+    ETH_SET_NVS_FAIL,
+    ETH_SET_APPLY_FAIL // saved, but applying to the interface failed
 } eth_set_result_t;
 
 // The saved configuration. DHCP when NVS is empty, unreadable or holds an invalid static

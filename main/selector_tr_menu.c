@@ -58,8 +58,7 @@
 #define PAGE_IFACE_FIRST 4
 
 // Sub-pages of the Ethernet network edit session
-typedef enum
-{
+typedef enum {
     NET_SUB_MODE = 0,
     NET_SUB_IP,
     NET_SUB_MASK,
@@ -69,8 +68,7 @@ typedef enum
     NET_SUB_APPLY
 } net_sub_t;
 
-typedef enum
-{
+typedef enum {
     MENU_STATE_MENU = 0,
     MENU_STATE_CENTRAL,
     MENU_STATE_REPLAY,
@@ -78,8 +76,7 @@ typedef enum
 } menu_state_t;
 
 // Who started the replay: the menu entry [REPLAY MACRO], or a POST /iniciar run (reports to /status)
-typedef enum
-{
+typedef enum {
     REPLAY_OWNER_NONE = 0,
     REPLAY_OWNER_MENU,
     REPLAY_OWNER_RUN
@@ -87,8 +84,7 @@ typedef enum
 
 // Which central screen is taken as the pop-up while the gate is closed and none is stored.
 // Confirmed on the bench (open questions F2).
-typedef enum
-{
+typedef enum {
     CAPTURE_NONE = 0,
     CAPTURE_FIRST, // the first screen after the central goes from absent to present (incl. boot)
     CAPTURE_DIFF   // the first screen that differs from the last one before the gate closed
@@ -177,10 +173,8 @@ static void menu_set_state(menu_state_t st)
 // and retried on later ticks; the claim is kept until it succeeds.
 static void claim_service(void)
 {
-    if (s_menu.claim_held && s_menu.state == MENU_STATE_MENU && !s_menu.store_pending)
-    {
-        if (preset_server_selector_release())
-        {
+    if (s_menu.claim_held && s_menu.state == MENU_STATE_MENU && !s_menu.store_pending) {
+        if (preset_server_selector_release()) {
             s_menu.claim_held = false; // /iniciar is accepted again
         }
     }
@@ -233,8 +227,7 @@ static bool is_entry_page(int page)
 static bool macro_in_scratchpad(void)
 {
     bool present;
-    if (preset_server_macro_query(&present))
-    {
+    if (preset_server_macro_query(&present)) {
         s_menu.macro_cached = present;
     }
     return s_menu.macro_cached;
@@ -249,34 +242,28 @@ static bool menu_busy(void)
         s_menu.run_active = active;
     }
     return s_menu.run_active || s_menu.state == MENU_STATE_REPLAY || s_menu.run_pending ||
-           s_menu.report_pending;
+        s_menu.report_pending;
 }
 
 // Why a menu entry cannot be used now, or NULL when it can. First match wins.
 static const char *entry_reason(int page)
 {
-    if (page == PAGE_ENTER)
-    {
-        if (menu_busy())
-        {
+    if (page == PAGE_ENTER) {
+        if (menu_busy()) {
             return "BUSY";
         }
         return s_menu.central_present ? NULL : "NO CENTRAL";
     }
-    if (menu_busy() || s_menu.store_pending)
-    {
+    if (menu_busy() || s_menu.store_pending) {
         return "BUSY";
     }
-    if (page == PAGE_REPLAY && !macro_in_scratchpad())
-    {
+    if (page == PAGE_REPLAY && !macro_in_scratchpad()) {
         return "NO MACRO";
     }
-    if (!s_menu.popup_valid)
-    {
+    if (!s_menu.popup_valid) {
         return "NO CENTRAL";
     }
-    if (!s_menu.popup_ready)
-    {
+    if (!s_menu.popup_ready) {
         return "WAIT CENTRAL";
     }
     return NULL;
@@ -298,26 +285,21 @@ static void render_project(char *l1, char *l2)
 
     // Uppercase, like every string the selector shows
     size_t i = 0;
-    for (; i < sizeof(name) - 1 && app->project_name[i] != '\0'; i++)
-    {
+    for (; i < sizeof(name) - 1 && app->project_name[i] != '\0'; i++) {
         name[i] = (char)toupper((unsigned char)app->project_name[i]);
     }
     name[i] = '\0';
 
     snprintf(suffix, sizeof(suffix), " HW%d", HW_VERSION);
-    if (isdigit((unsigned char)app->version[0]))
-    {
+    if (isdigit((unsigned char)app->version[0])) {
         snprintf(ver, sizeof(ver), "V%s", app->version);
-    }
-    else
-    {
+    } else {
         snprintf(ver, sizeof(ver), "%s", app->version);
     }
 
     // Keep the hardware suffix when the version is too long
     size_t keep = SELECTOR_LCD_COLS - strlen(suffix);
-    if (strlen(ver) > keep)
-    {
+    if (strlen(ver) > keep) {
         ver[keep] = '\0';
     }
     size_t ver_len = strlen(ver); // at most SELECTOR_LCD_COLS - strlen(suffix)
@@ -331,12 +313,9 @@ static void render_project(char *l1, char *l2)
 static void format_ip(esp_netif_t *netif, char *out, size_t len)
 {
     esp_netif_ip_info_t info;
-    if (netif != NULL && esp_netif_get_ip_info(netif, &info) == ESP_OK)
-    {
+    if (netif != NULL && esp_netif_get_ip_info(netif, &info) == ESP_OK) {
         snprintf(out, len, IPSTR, IP2STR(&info.ip));
-    }
-    else
-    {
+    } else {
         snprintf(out, len, "0.0.0.0");
     }
 }
@@ -356,22 +335,15 @@ static void render_iface(bool wifi, int kind, char *l1, char *l2)
     uint8_t mac[6] = {0};
 
     snprintf(label, sizeof(label), "%s %s", wifi ? "WIFI" : "ETH", kind == 0 ? "IP" : "MAC");
-    if (!wifi && kind == 0)
-    {
+    if (!wifi && kind == 0) {
         snprintf(label, sizeof(label), "ETH IP %s", eth_netcfg_tag_text(ethernet_get_tag()));
     }
-    if (kind == 0)
-    {
+    if (kind == 0) {
         format_ip(wifi ? wifi_get_netif() : ethernet_get_netif(), value, sizeof(value));
-    }
-    else
-    {
-        if (wifi)
-        {
+    } else {
+        if (wifi) {
             esp_read_mac(mac, ESP_MAC_WIFI_STA);
-        }
-        else
-        {
+        } else {
             ethernet_get_mac(mac);
         }
         format_mac(mac, value, sizeof(value));
@@ -389,8 +361,7 @@ static uint32_t ip_to_host(uint32_t addr)
 static uint32_t *net_field(net_sub_t sub)
 {
     eth_netcfg_t *c = &s_menu.net.cfg;
-    switch (sub)
-    {
+    switch (sub) {
     case NET_SUB_IP:
         return &c->ip;
     case NET_SUB_GW:
@@ -410,8 +381,7 @@ static void render_net(char *l1, char *l2)
     char a[TEXT_LEN];
     char v[16];
 
-    switch (s_menu.net.sub)
-    {
+    switch (s_menu.net.sub) {
     case NET_SUB_MODE:
         copy_cols(l1, "ETH MODE");
         copy_cols(l2, c->mode == ETH_NETCFG_STATIC ? "STATIC" : "DHCP");
@@ -422,8 +392,7 @@ static void render_net(char *l1, char *l2)
         copy_cols(l1, a);
         copy_cols(l2, v);
         break;
-    case NET_SUB_APPLY:
-    {
+    case NET_SUB_APPLY: {
         eth_netcfg_err_t err = eth_netcfg_validate(c);
         snprintf(a, sizeof(a), "APPLY%s",
                  (err == ETH_NETCFG_OK && c->mode == ETH_NETCFG_STATIC && ethernet_overlaps_wifi(c)) ? " !WIFI" : "");
@@ -431,17 +400,16 @@ static void render_net(char *l1, char *l2)
         copy_cols(l2, err != ETH_NETCFG_OK ? eth_netcfg_err_short(err) : "PLUS=OK MINUS=NO");
         break;
     }
-    default:
-    {
+    default: {
         const char *label = s_menu.net.sub == NET_SUB_IP ? "ETH IP"
-                            : s_menu.net.sub == NET_SUB_GW ? "ETH GATEWAY"
-                            : s_menu.net.sub == NET_SUB_DNS1 ? "ETH DNS1" : "ETH DNS2";
+            : s_menu.net.sub == NET_SUB_GW               ? "ETH GATEWAY"
+            : s_menu.net.sub == NET_SUB_DNS1             ? "ETH DNS1"
+                                                         : "ETH DNS2";
         bool none = s_menu.net.sub != NET_SUB_IP && ip_editor_get(&s_menu.net.ed) == 0;
 
         snprintf(a, sizeof(a), "%s%s", label, none ? " NONE" : "");
         ip_editor_format(&s_menu.net.ed, v);
-        if (s_menu.net.blink)
-        {
+        if (s_menu.net.blink) {
             v[ip_editor_digit_col(&s_menu.net.ed)] = '_';
         }
         copy_cols(l1, a);
@@ -453,15 +421,12 @@ static void render_net(char *l1, char *l2)
 
 static void render_page(int page, char *l1, char *l2)
 {
-    if (s_menu.net.active)
-    {
+    if (s_menu.net.active) {
         render_net(l1, l2);
         return;
     }
-    if (page == PAGE_PROJECT)
-    {
-        if (s_menu.result_active)
-        {
+    if (page == PAGE_PROJECT) {
+        if (s_menu.result_active) {
             const char *cause = s_menu.result_cause == PRESET_MACRO_SILENT ? "CENTRAL SILENT" : "PROTOCOL ERROR";
 
             copy_cols(l1, s_menu.result_ok ? "MACRO OK" : "MACRO FAIL");
@@ -471,29 +436,25 @@ static void render_page(int page, char *l1, char *l2)
         render_project(l1, l2);
         return;
     }
-    if (page >= PAGE_ENTER && page < PAGE_IFACE_FIRST)
-    {
+    if (page >= PAGE_ENTER && page < PAGE_IFACE_FIRST) {
         const char *reason = entry_reason(page);
-        copy_cols(l1, page == PAGE_ENTER ? "[ENTER CENTRAL]" : page == PAGE_RECORD ? "[RECORD MACRO]" : "[REPLAY MACRO]");
+        copy_cols(l1, page == PAGE_ENTER ? "[ENTER CENTRAL]" : page == PAGE_RECORD ? "[RECORD MACRO]"
+                                                                                   : "[REPLAY MACRO]");
         copy_cols(l2, reason != NULL ? reason : "PLUS = GO");
         return;
     }
 
     int p = page - PAGE_IFACE_FIRST;
-    if (wifi_is_enabled())
-    {
-        if (p < 2)
-        {
+    if (wifi_is_enabled()) {
+        if (p < 2) {
             render_iface(true, p, l1, l2);
             return;
         }
         p -= 2;
     }
-    if (ethernet_is_enabled() && p < 2)
-    {
+    if (ethernet_is_enabled() && p < 2) {
         render_iface(false, p, l1, l2);
-        if (p == 0 && s_menu.msg_active && (uint32_t)(selector_bridge_now_ms() - s_menu.msg_ms) < NET_MSG_MS)
-        {
+        if (p == 0 && s_menu.msg_active && (uint32_t)(selector_bridge_now_ms() - s_menu.msg_ms) < NET_MSG_MS) {
             copy_cols(l2, s_menu.msg); // SAVED / FAILED / BUSY after an Apply or a refused PLUS
         }
         return;
@@ -508,8 +469,7 @@ static void menu_show(bool force)
     char l2[SELECTOR_LCD_COLS + 1];
 
     render_page(s_menu.page, l1, l2);
-    if (force || strcmp(l1, s_menu.last_l1) != 0 || strcmp(l2, s_menu.last_l2) != 0)
-    {
+    if (force || strcmp(l1, s_menu.last_l1) != 0 || strcmp(l2, s_menu.last_l2) != 0) {
         memcpy(s_menu.last_l1, l1, sizeof(l1));
         memcpy(s_menu.last_l2, l2, sizeof(l2));
         emit_screen(l1, l2);
@@ -534,8 +494,7 @@ static void popup_publish(void)
 {
     portENTER_CRITICAL(&s_popup_mux);
     s_popup_pub_valid = s_menu.popup_valid;
-    if (s_menu.popup_valid)
-    {
+    if (s_menu.popup_valid) {
         memcpy(s_popup_pub, s_menu.popup, sizeof(s_popup_pub));
     }
     portEXIT_CRITICAL(&s_popup_mux);
@@ -544,14 +503,12 @@ static void popup_publish(void)
 bool selector_tr_menu_popup(char *out, size_t cap)
 {
     bool valid;
-    if (out == NULL || cap == 0)
-    {
+    if (out == NULL || cap == 0) {
         return false;
     }
     portENTER_CRITICAL(&s_popup_mux);
     valid = s_popup_pub_valid;
-    if (valid)
-    {
+    if (valid) {
         strncpy(out, s_popup_pub, cap - 1);
         out[cap - 1] = '\0';
     }
@@ -566,20 +523,15 @@ static void popup_track(const selector_screen_t *screen)
     size_t n = selector_macro_normalize_popup(screen->row, norm, sizeof(norm));
 
     // Only while the gate is closed: the central then shows its start screen
-    if (s_menu.state == MENU_STATE_MENU && n > 0)
-    {
-        if (s_menu.popup_valid)
-        {
-            if (strcmp(norm, s_menu.popup) == 0 && !s_menu.popup_ready)
-            {
+    if (s_menu.state == MENU_STATE_MENU && n > 0) {
+        if (s_menu.popup_valid) {
+            if (strcmp(norm, s_menu.popup) == 0 && !s_menu.popup_ready) {
                 s_menu.popup_ready = true;
                 s_menu.reset_active = false;
                 ESP_LOGI(TAG, "Central is back on its start screen");
             }
-        }
-        else if (s_menu.capture == CAPTURE_FIRST ||
-                 (s_menu.capture == CAPTURE_DIFF && strcmp(norm, s_menu.ref_norm) != 0))
-        {
+        } else if (s_menu.capture == CAPTURE_FIRST ||
+                   (s_menu.capture == CAPTURE_DIFF && strcmp(norm, s_menu.ref_norm) != 0)) {
             memcpy(s_menu.popup, norm, sizeof(s_menu.popup));
             s_menu.popup_valid = true;
             s_menu.popup_ready = true; // a start screen that was just captured is by definition reset
@@ -605,19 +557,14 @@ static void reset_begin(uint32_t now_ms)
 // Stores the recorded macro. Invalid content is dropped; a lock timeout keeps it pending.
 static void store_try(void)
 {
-    if (selector_macro_validate(s_rec_buf, s_rec_len) != SELECTOR_MACRO_OK)
-    {
+    if (selector_macro_validate(s_rec_buf, s_rec_len) != SELECTOR_MACRO_OK) {
         ESP_LOGW(TAG, "Recorded macro is not valid (%u bytes): dropped", (unsigned)s_rec_len);
         s_menu.store_pending = false;
-    }
-    else if (preset_server_macro_store(s_rec_buf, s_rec_len))
-    {
+    } else if (preset_server_macro_store(s_rec_buf, s_rec_len)) {
         ESP_LOGI(TAG, "Macro stored in the scratchpad (%u bytes)", (unsigned)s_rec_len);
         s_menu.store_pending = false;
         s_menu.macro_cached = true;
-    }
-    else if (++s_menu.store_tries >= STORE_RETRY_TICKS)
-    {
+    } else if (++s_menu.store_tries >= STORE_RETRY_TICKS) {
         ESP_LOGE(TAG, "recorded macro could not be stored");
         s_menu.store_pending = false;
     }
@@ -635,8 +582,7 @@ static void recording_finish(void)
 static void enter_menu(uint32_t now_ms)
 {
     ESP_LOGI(TAG, "Showing the Prog menu");
-    if (s_menu.recording)
-    {
+    if (s_menu.recording) {
         recording_finish();
     }
     menu_set_state(MENU_STATE_MENU);
@@ -668,8 +614,7 @@ static void replay_end(preset_macro_result_t res, uint32_t now_ms)
     s_menu.result_cause = res;
     s_menu.result_ms = now_ms;
     s_menu.dirty = true;
-    if (owner == REPLAY_OWNER_RUN)
-    {
+    if (owner == REPLAY_OWNER_RUN) {
         s_menu.report_pending = true;
         s_menu.report_result = res;
     }
@@ -682,8 +627,7 @@ static bool replay_begin(uint32_t now_ms, replay_owner_t owner)
 {
     uint8_t mask;
 
-    if (!selector_macro_iter_init(&s_iter, s_rec_buf, s_rec_len))
-    {
+    if (!selector_macro_iter_init(&s_iter, s_rec_buf, s_rec_len)) {
         return false;
     }
     ESP_LOGI(TAG, "Replay started (%u bytes)", (unsigned)s_rec_len);
@@ -692,8 +636,7 @@ static bool replay_begin(uint32_t now_ms, replay_owner_t owner)
     s_menu.last_central_ms = now_ms;
     s_menu.result_active = false;
     s_menu.dirty = true;
-    if (!selector_macro_iter_next(&s_iter, &mask))
-    {
+    if (!selector_macro_iter_next(&s_iter, &mask)) {
         replay_end(PRESET_MACRO_OK, now_ms); // no replies in the script: nothing to send
         return true;
     }
@@ -717,38 +660,27 @@ static void run_fail(preset_macro_result_t res)
 // the reset is the one already running (POPUP_RESET_WAIT_MS), so it is the remaining part of it.
 static void run_service(uint32_t now_ms)
 {
-    if (!s_menu.run_pending)
-    {
+    if (!s_menu.run_pending) {
         return;
     }
-    if (s_menu.state != MENU_STATE_MENU)
-    {
+    if (s_menu.state != MENU_STATE_MENU) {
         run_fail(PRESET_MACRO_UNAVAILABLE);
-    }
-    else if (s_menu.popup_ready)
-    {
-        if (s_menu.store_pending)
-        {
+    } else if (s_menu.popup_ready) {
+        if (s_menu.store_pending) {
             return; // not expected under the claim; wait for the store
         }
         size_t len = 0;
-        if (preset_server_macro_copy(s_rec_buf, sizeof(s_rec_buf), &len))
-        {
+        if (preset_server_macro_copy(s_rec_buf, sizeof(s_rec_buf), &len)) {
             s_rec_len = len;
             s_menu.run_pending = false;
-            if (!replay_begin(now_ms, REPLAY_OWNER_RUN))
-            {
+            if (!replay_begin(now_ms, REPLAY_OWNER_RUN)) {
                 run_fail(PRESET_MACRO_UNAVAILABLE);
             }
-        }
-        else if (++s_menu.run_copy_tries >= RUN_COPY_RETRY_TICKS)
-        {
+        } else if (++s_menu.run_copy_tries >= RUN_COPY_RETRY_TICKS) {
             ESP_LOGE(TAG, "macro of the run could not be copied");
             run_fail(PRESET_MACRO_UNAVAILABLE);
         }
-    }
-    else if (!s_menu.reset_active)
-    {
+    } else if (!s_menu.reset_active) {
         ESP_LOGW(TAG, "Run: central not ready");
         run_fail(PRESET_MACRO_NOT_READY);
     }
@@ -758,16 +690,14 @@ static void run_service(uint32_t now_ms)
 // Hands the result of a /iniciar run to preset_server (bounded lock, retried on later ticks)
 static void report_service(void)
 {
-    if (s_menu.report_pending && preset_server_macro_run_finish(s_menu.report_result))
-    {
+    if (s_menu.report_pending && preset_server_macro_run_finish(s_menu.report_result)) {
         s_menu.report_pending = false;
     }
 }
 
 bool selector_tr_menu_run_macro(void)
 {
-    if (!s_started_pub)
-    {
+    if (!s_started_pub) {
         return false;
     }
     atomic_store(&s_run_req, true);
@@ -820,11 +750,9 @@ static void net_goto(net_sub_t sub, bool last_digit)
 
     s_menu.net.sub = sub;
     s_menu.net.blink = false;
-    if (f != NULL)
-    {
+    if (f != NULL) {
         ip_editor_set(&s_menu.net.ed, *f);
-        while (last_digit && ip_editor_next(&s_menu.net.ed))
-        {
+        while (last_digit && ip_editor_next(&s_menu.net.ed)) {
         }
     }
 }
@@ -833,8 +761,7 @@ static void net_goto(net_sub_t sub, bool last_digit)
 static net_sub_t net_sub_next(void)
 {
     net_sub_t s = s_menu.net.sub;
-    if (s_menu.net.cfg.mode != ETH_NETCFG_STATIC)
-    {
+    if (s_menu.net.cfg.mode != ETH_NETCFG_STATIC) {
         return s == NET_SUB_MODE ? NET_SUB_APPLY : s;
     }
     return s < NET_SUB_APPLY ? (net_sub_t)(s + 1) : s;
@@ -843,8 +770,7 @@ static net_sub_t net_sub_next(void)
 static net_sub_t net_sub_prev(void)
 {
     net_sub_t s = s_menu.net.sub;
-    if (s_menu.net.cfg.mode != ETH_NETCFG_STATIC)
-    {
+    if (s_menu.net.cfg.mode != ETH_NETCFG_STATIC) {
         return s == NET_SUB_APPLY ? NET_SUB_MODE : s;
     }
     return s > NET_SUB_MODE ? (net_sub_t)(s - 1) : s;
@@ -857,13 +783,9 @@ static void net_apply(uint32_t now_ms)
     if (menu_busy()) // a run may have started since the session began
     {
         text = "BUSY";
-    }
-    else if (eth_netcfg_validate(&s_menu.net.cfg) != ETH_NETCFG_OK)
-    {
+    } else if (eth_netcfg_validate(&s_menu.net.cfg) != ETH_NETCFG_OK) {
         return; // blocked: the Apply page shows why
-    }
-    else
-    {
+    } else {
         text = ethernet_set_config(&s_menu.net.cfg, 0, NULL) == ETH_SET_OK ? "SAVED" : "FAILED";
     }
     net_cancel();
@@ -877,106 +799,71 @@ static void net_keys(uint8_t edges, uint32_t now_ms)
     uint32_t *f = net_field(sub);
 
     s_menu.net.last_key_ms = now_ms;
-    if (edges == 0)
-    {
+    if (edges == 0) {
         return;
     }
     s_menu.net.blink = false;
-    if (menu_busy())
-    {
+    if (menu_busy()) {
         net_cancel();
-    }
-    else if (sub == NET_SUB_MODE)
-    {
-        if (edges & (SELECTOR_KEY_PLUS | SELECTOR_KEY_MINUS))
-        {
+    } else if (sub == NET_SUB_MODE) {
+        if (edges & (SELECTOR_KEY_PLUS | SELECTOR_KEY_MINUS)) {
             c->mode = c->mode == ETH_NETCFG_STATIC ? ETH_NETCFG_DHCP : ETH_NETCFG_STATIC;
-            if (c->mode == ETH_NETCFG_STATIC && c->mask == 0)
-            {
+            if (c->mode == ETH_NETCFG_STATIC && c->mask == 0) {
                 esp_netif_ip_info_t info;
                 uint32_t ip = 0;
                 uint32_t mask = 0;
                 esp_netif_t *netif = ethernet_get_netif();
 
-                if (netif != NULL && esp_netif_get_ip_info(netif, &info) == ESP_OK)
-                {
+                if (netif != NULL && esp_netif_get_ip_info(netif, &info) == ESP_OK) {
                     ip = ip_to_host(info.ip.addr);
                     mask = ip_to_host(info.netmask.addr);
                 }
                 eth_netcfg_defaults_for_static(c, ip, mask);
                 c->mode = ETH_NETCFG_STATIC;
             }
-        }
-        else if (edges & SELECTOR_KEY_RIGHT)
-        {
+        } else if (edges & SELECTOR_KEY_RIGHT) {
             net_goto(net_sub_next(), false);
-        }
-        else if (edges & SELECTOR_KEY_LEFT)
-        {
+        } else if (edges & SELECTOR_KEY_LEFT) {
             net_cancel(); // leaves without saving
         }
-    }
-    else if (f != NULL)
-    {
-        if (edges & SELECTOR_KEY_PLUS)
-        {
+    } else if (f != NULL) {
+        if (edges & SELECTOR_KEY_PLUS) {
             ip_editor_up(&s_menu.net.ed);
             *f = ip_editor_get(&s_menu.net.ed);
-        }
-        else if (edges & SELECTOR_KEY_MINUS)
-        {
+        } else if (edges & SELECTOR_KEY_MINUS) {
             ip_editor_down(&s_menu.net.ed);
             *f = ip_editor_get(&s_menu.net.ed);
-        }
-        else if (edges & SELECTOR_KEY_RIGHT)
-        {
-            if (!ip_editor_next(&s_menu.net.ed))
-            {
+        } else if (edges & SELECTOR_KEY_RIGHT) {
+            if (!ip_editor_next(&s_menu.net.ed)) {
                 net_goto(net_sub_next(), false);
             }
-        }
-        else if (edges & SELECTOR_KEY_LEFT)
-        {
-            if (!ip_editor_prev(&s_menu.net.ed))
-            {
+        } else if (edges & SELECTOR_KEY_LEFT) {
+            if (!ip_editor_prev(&s_menu.net.ed)) {
                 net_goto(net_sub_prev(), true);
             }
         }
-    }
-    else if (sub == NET_SUB_MASK)
-    {
+    } else if (sub == NET_SUB_MASK) {
         int p = eth_netcfg_prefix(c->mask);
-        if (edges & (SELECTOR_KEY_PLUS | SELECTOR_KEY_MINUS))
-        {
-            if (p < 8 || p > 30)
-            {
+        if (edges & (SELECTOR_KEY_PLUS | SELECTOR_KEY_MINUS)) {
+            if (p < 8 || p > 30) {
                 p = 24;
             }
             p += (edges & SELECTOR_KEY_PLUS) ? 1 : -1;
-            p = p > 30 ? 8 : p < 8 ? 30 : p;
+            p = p > 30 ? 8 : p < 8 ? 30
+                                   : p;
             c->mask = eth_netcfg_mask_from_prefix(p);
-        }
-        else if (edges & SELECTOR_KEY_RIGHT)
-        {
+        } else if (edges & SELECTOR_KEY_RIGHT) {
             net_goto(net_sub_next(), false);
-        }
-        else if (edges & SELECTOR_KEY_LEFT)
-        {
+        } else if (edges & SELECTOR_KEY_LEFT) {
             net_goto(net_sub_prev(), true);
         }
-    }
-    else // NET_SUB_APPLY
+    } else // NET_SUB_APPLY
     {
-        if (edges & MENU_CONFIRM_KEYS)
-        {
+        if (edges & MENU_CONFIRM_KEYS) {
             net_apply(now_ms);
-        }
-        else if (edges & SELECTOR_KEY_MINUS)
-        {
+        } else if (edges & SELECTOR_KEY_MINUS) {
             net_cancel();
-        }
-        else if (edges & SELECTOR_KEY_LEFT)
-        {
+        } else if (edges & SELECTOR_KEY_LEFT) {
             net_goto(net_sub_prev(), true);
         }
     }
@@ -986,42 +873,33 @@ static void net_keys(uint8_t edges, uint32_t now_ms)
 // PLUS or OK on a menu entry
 static void menu_pick(uint32_t now_ms)
 {
-    if (s_menu.page == page_eth_ip())
-    {
+    if (s_menu.page == page_eth_ip()) {
         if (menu_busy()) // a run or replay is going on
         {
             net_msg("BUSY", now_ms);
-        }
-        else
-        {
+        } else {
             net_start(now_ms);
         }
         return;
     }
-    switch (s_menu.page)
-    {
+    switch (s_menu.page) {
     case PAGE_ENTER:
         // The claim is atomic with the start of a run: it fails while a run is active
-        if (entry_reason(PAGE_ENTER) != NULL)
-        {
+        if (entry_reason(PAGE_ENTER) != NULL) {
             break; // no central (or busy): the page shows why
         }
-        if (s_menu.claim_held || preset_server_selector_claim())
-        {
+        if (s_menu.claim_held || preset_server_selector_claim()) {
             s_menu.claim_held = true;
             enter_central(now_ms);
         }
         break;
     case PAGE_RECORD:
-        if (entry_reason(PAGE_RECORD) == NULL)
-        {
-            if (!selector_macro_enc_begin(&s_enc, s_rec_buf, sizeof(s_rec_buf), s_menu.popup))
-            {
+        if (entry_reason(PAGE_RECORD) == NULL) {
+            if (!selector_macro_enc_begin(&s_enc, s_rec_buf, sizeof(s_rec_buf), s_menu.popup)) {
                 ESP_LOGW(TAG, "Recording not started: the header does not fit");
                 break;
             }
-            if (!s_menu.claim_held && !preset_server_selector_claim())
-            {
+            if (!s_menu.claim_held && !preset_server_selector_claim()) {
                 break; // a run started meanwhile: stay in the menu
             }
             s_menu.claim_held = true;
@@ -1031,21 +909,17 @@ static void menu_pick(uint32_t now_ms)
         }
         break;
     case PAGE_REPLAY:
-        if (entry_reason(PAGE_REPLAY) == NULL)
-        {
+        if (entry_reason(PAGE_REPLAY) == NULL) {
             size_t len = 0;
-            if (!preset_server_macro_copy(s_rec_buf, sizeof(s_rec_buf), &len))
-            {
+            if (!preset_server_macro_copy(s_rec_buf, sizeof(s_rec_buf), &len)) {
                 break; // lock timeout or the macro is gone: stay in the menu
             }
-            if (!s_menu.claim_held && !preset_server_selector_claim())
-            {
+            if (!s_menu.claim_held && !preset_server_selector_claim()) {
                 break; // a run started meanwhile: stay in the menu
             }
             s_menu.claim_held = true; // kept until the first tick back in the menu: /iniciar answers 409 meanwhile
             s_rec_len = len;
-            if (!replay_begin(now_ms, REPLAY_OWNER_MENU))
-            {
+            if (!replay_begin(now_ms, REPLAY_OWNER_MENU)) {
                 ESP_LOGW(TAG, "Replay not started: the macro has no header");
             }
         }
@@ -1064,40 +938,29 @@ static void on_user_keys(uint8_t pressed)
     uint8_t edges = selector_keys_update(&s_menu.keys, pressed, NULL);
     s_menu.user_keys = pressed;
 
-    switch (s_menu.state)
-    {
-    case MENU_STATE_MENU:
-    {
+    switch (s_menu.state) {
+    case MENU_STATE_MENU: {
         int count = page_count();
-        if (s_menu.net.active)
-        {
+        if (s_menu.net.active) {
             net_keys(edges, now);
             break;
         }
-        if (s_menu.result_active && edges != 0)
-        {
+        if (s_menu.result_active && edges != 0) {
             s_menu.result_active = false; // this key press only dismisses the result page
             s_menu.dirty = true;
-        }
-        else if (edges & SELECTOR_KEY_RIGHT)
-        {
+        } else if (edges & SELECTOR_KEY_RIGHT) {
             s_menu.page = (s_menu.page + 1) % count;
             menu_show(true);
-        }
-        else if (edges & SELECTOR_KEY_LEFT)
-        {
+        } else if (edges & SELECTOR_KEY_LEFT) {
             s_menu.page = (s_menu.page + count - 1) % count;
             menu_show(true);
-        }
-        else if (edges & MENU_CONFIRM_KEYS)
-        {
+        } else if (edges & MENU_CONFIRM_KEYS) {
             menu_pick(now);
         }
         break;
     }
     case MENU_STATE_CENTRAL:
-        if (changed)
-        {
+        if (changed) {
             s_menu.last_key_ms = now;
         }
         s_menu.handback_mask &= pressed;
@@ -1114,10 +977,8 @@ static void menu_on_msg(void *ctx, selector_dir_t dir, const selector_msg_t *msg
 {
     (void)ctx;
 
-    if (dir == SELECTOR_DIR_UPSTREAM)
-    {
-        if (msg->type == SELECTOR_MSG_KEYS)
-        {
+    if (dir == SELECTOR_DIR_UPSTREAM) {
+        if (msg->type == SELECTOR_MSG_KEYS) {
             on_user_keys(msg->u.keys.pressed);
         }
         return;
@@ -1125,25 +986,21 @@ static void menu_on_msg(void *ctx, selector_dir_t dir, const selector_msg_t *msg
 
     uint32_t now = selector_bridge_now_ms();
     s_menu.last_central_ms = now;
-    if (!s_menu.central_present)
-    {
+    if (!s_menu.central_present) {
         // Absent to present (also at boot): the first screen from now on is the pop-up
         s_menu.central_present = true;
         s_menu.capture = CAPTURE_FIRST;
         ESP_LOGI(TAG, "Central present");
     }
-    if (msg->type == SELECTOR_MSG_SCREEN)
-    {
+    if (msg->type == SELECTOR_MSG_SCREEN) {
         popup_track(&msg->u.screen);
     }
 
-    switch (s_menu.state)
-    {
+    switch (s_menu.state) {
     case MENU_STATE_MENU:
         // The Prog menu owns the screen and the buzzer. The backlight still follows the central,
         // because it is not repeated and would be lost when the central is entered.
-        if (msg->type == SELECTOR_MSG_BACKLIGHT)
-        {
+        if (msg->type == SELECTOR_MSG_BACKLIGHT) {
             selector_bridge_emit(SELECTOR_DIR_DOWNSTREAM, msg);
         }
         break;
@@ -1154,8 +1011,7 @@ static void menu_on_msg(void *ctx, selector_dir_t dir, const selector_msg_t *msg
         break;
     case MENU_STATE_REPLAY:
         selector_bridge_emit(SELECTOR_DIR_DOWNSTREAM, msg);
-        if (s_menu.replay_done)
-        {
+        if (s_menu.replay_done) {
             // The message that came with the last reply is out (screen, beep) and the popup tracking
             // has seen it: now the replay ends
             replay_end(PRESET_MACRO_OK, now);
@@ -1175,29 +1031,21 @@ static void menu_on_msg(void *ctx, selector_dir_t dir, const selector_msg_t *msg
 static void menu_on_reply(void *ctx, uint8_t keys)
 {
     (void)ctx;
-    if (s_menu.recording && !selector_macro_enc_reply(&s_enc, keys))
-    {
+    if (s_menu.recording && !selector_macro_enc_reply(&s_enc, keys)) {
         ESP_LOGW(TAG, "Recording buffer full: recording ends");
         enter_menu(selector_bridge_now_ms());
-    }
-    else if (s_menu.state == MENU_STATE_REPLAY && !s_menu.replay_done)
-    {
+    } else if (s_menu.state == MENU_STATE_REPLAY && !s_menu.replay_done) {
         uint8_t mask;
-        if (keys != s_menu.replay_mask)
-        {
+        if (keys != s_menu.replay_mask) {
             // A mask went missing (queue full) or arrived late: the central did not see the macro
             // as recorded, so the run must not report success
             ESP_LOGW(TAG, "Replay failed: reply carried keys 0x%02X, expected 0x%02X", (unsigned)keys,
                      (unsigned)s_menu.replay_mask);
             replay_end(PRESET_MACRO_PROTOCOL, selector_bridge_now_ms());
-        }
-        else if (selector_macro_iter_next(&s_iter, &mask))
-        {
+        } else if (selector_macro_iter_next(&s_iter, &mask)) {
             s_menu.replay_mask = mask;
             emit_keys(mask);
-        }
-        else
-        {
+        } else {
             // The script is done: no more replies go out. The message of this same event follows
             // at once (menu_on_msg), is forwarded, and ends the replay.
             s_menu.replay_done = true;
@@ -1211,8 +1059,7 @@ static void menu_on_reply(void *ctx, uint8_t keys)
 static void menu_on_drop(void *ctx, selector_side_t side, selector_drop_reason_t reason)
 {
     (void)ctx;
-    if (s_menu.state == MENU_STATE_REPLAY && !s_menu.replay_done && side == SELECTOR_SIDE_CENTRAL)
-    {
+    if (s_menu.state == MENU_STATE_REPLAY && !s_menu.replay_done && side == SELECTOR_SIDE_CENTRAL) {
         ESP_LOGW(TAG, "Replay failed: corrupt frame from the central (reason %d)", (int)reason);
         replay_end(PRESET_MACRO_PROTOCOL, selector_bridge_now_ms());
     }
@@ -1222,8 +1069,7 @@ static void menu_on_link(void *ctx, selector_side_t side, bool up)
 {
     (void)ctx;
     // The selector may have been reset or replugged: draw the menu again
-    if (side == SELECTOR_SIDE_SELECTOR && up)
-    {
+    if (side == SELECTOR_SIDE_SELECTOR && up) {
         s_menu.dirty = true;
     }
     // Central side: the panel link is a session (open gate), not presence. Presence and the stored
@@ -1233,20 +1079,16 @@ static void menu_on_link(void *ctx, selector_side_t side, bool up)
 static void menu_on_mode(void *ctx, bool central_slave)
 {
     (void)ctx;
-    if (central_slave)
-    {
+    if (central_slave) {
         // TODO(master mode): a replay running here would be abandoned without replay_end(), leaving
         // a /iniciar run at status 1. Finish it first when master mode exists (never sent today).
-        if (s_menu.recording)
-        {
+        if (s_menu.recording) {
             recording_finish(); // unreachable until master mode exists
         }
         menu_set_state(MENU_STATE_STATUS);
         emit_screen("PROGRAMMING...", "");
         emit_keys(0);
-    }
-    else if (s_menu.state == MENU_STATE_STATUS)
-    {
+    } else if (s_menu.state == MENU_STATE_STATUS) {
         // Back to the central: the exit rules apply if it does not talk again
         enter_central(selector_bridge_now_ms());
     }
@@ -1256,21 +1098,18 @@ static void menu_on_tick(void *ctx, uint32_t now_ms)
 {
     (void)ctx;
 
-    if (s_menu.store_pending)
-    {
+    if (s_menu.store_pending) {
         store_try();
     }
     claim_service();
-    if (atomic_exchange(&s_run_req, false))
-    {
+    if (atomic_exchange(&s_run_req, false)) {
         s_menu.run_pending = true;
         s_menu.run_copy_tries = 0;
     }
     report_service();
     popup_publish();
 
-    if (!s_menu.started)
-    {
+    if (!s_menu.started) {
         // Boot: the menu shows and the gate closes, the reset procedure waits for the pop-up.
         // (The gate is open from the port start until this first tick, a few milliseconds.)
         s_menu.started = true;
@@ -1281,8 +1120,7 @@ static void menu_on_tick(void *ctx, uint32_t now_ms)
 
     // Presence, in every state: lost after CENTRAL_SILENCE_MS without a valid central frame.
     // Only a loss (or the reset timeout) clears the stored pop-up.
-    if (s_menu.central_present && (uint32_t)(now_ms - s_menu.last_central_ms) >= CENTRAL_SILENCE_MS)
-    {
+    if (s_menu.central_present && (uint32_t)(now_ms - s_menu.last_central_ms) >= CENTRAL_SILENCE_MS) {
         ESP_LOGI(TAG, "Central lost: pop-up cleared");
         s_menu.central_present = false;
         s_menu.reset_active = false;
@@ -1291,39 +1129,30 @@ static void menu_on_tick(void *ctx, uint32_t now_ms)
     }
 
     // A key that is held keeps the key idle timer restarting until it is released.
-    if (s_menu.state == MENU_STATE_CENTRAL && s_menu.user_keys != 0)
-    {
+    if (s_menu.state == MENU_STATE_CENTRAL && s_menu.user_keys != 0) {
         s_menu.last_key_ms = now_ms;
     }
     // Exit rules. Both values confirmed on the bench (open questions D2, F8): 3 s of central silence,
     // 3 s with no key pressed (also while recording).
-    if (s_menu.state == MENU_STATE_REPLAY && (uint32_t)(now_ms - s_menu.last_central_ms) >= CENTRAL_SILENCE_MS)
-    {
+    if (s_menu.state == MENU_STATE_REPLAY && (uint32_t)(now_ms - s_menu.last_central_ms) >= CENTRAL_SILENCE_MS) {
         replay_end(PRESET_MACRO_SILENT, now_ms); // the only time-based failure of a replay
-    }
-    else if (s_menu.state == MENU_STATE_CENTRAL &&
-             (uint32_t)(now_ms - s_menu.last_central_ms) >= CENTRAL_SILENCE_MS)
-    {
+    } else if (s_menu.state == MENU_STATE_CENTRAL &&
+               (uint32_t)(now_ms - s_menu.last_central_ms) >= CENTRAL_SILENCE_MS) {
         enter_menu(now_ms);
-    }
-    else if (s_menu.state == MENU_STATE_CENTRAL &&
-             (uint32_t)(now_ms - s_menu.last_key_ms) >= CENTRAL_KEY_IDLE_MS)
-    {
+    } else if (s_menu.state == MENU_STATE_CENTRAL &&
+               (uint32_t)(now_ms - s_menu.last_key_ms) >= CENTRAL_KEY_IDLE_MS) {
         enter_menu(now_ms);
     }
 
-    if (s_menu.state == MENU_STATE_MENU)
-    {
-        if (s_menu.reset_active && (uint32_t)(now_ms - s_menu.reset_start_ms) >= POPUP_RESET_WAIT_MS)
-        {
+    if (s_menu.state == MENU_STATE_MENU) {
+        if (s_menu.reset_active && (uint32_t)(now_ms - s_menu.reset_start_ms) >= POPUP_RESET_WAIT_MS) {
             // The central did not show its start screen in time
             ESP_LOGW(TAG, "Reset wait timed out: pop-up cleared");
             s_menu.reset_active = false;
             s_menu.capture = CAPTURE_NONE; // a failed capture must not stay armed
             popup_clear();
         }
-        if (s_menu.result_active && (uint32_t)(now_ms - s_menu.result_ms) >= MACRO_RESULT_SHOW_MS)
-        {
+        if (s_menu.result_active && (uint32_t)(now_ms - s_menu.result_ms) >= MACRO_RESULT_SHOW_MS) {
             s_menu.result_active = false;
             s_menu.dirty = true;
         }
@@ -1333,26 +1162,20 @@ static void menu_on_tick(void *ctx, uint32_t now_ms)
     // The Ethernet edit session ends on idle, when a run or replay starts, or when MENU is left
     if (s_menu.net.active &&
         (s_menu.state != MENU_STATE_MENU || menu_busy() ||
-         (uint32_t)(now_ms - s_menu.net.last_key_ms) >= NET_EDIT_IDLE_MS))
-    {
+         (uint32_t)(now_ms - s_menu.net.last_key_ms) >= NET_EDIT_IDLE_MS)) {
         net_cancel();
     }
 
-    if (s_menu.state == MENU_STATE_MENU)
-    {
+    if (s_menu.state == MENU_STATE_MENU) {
         bool entry_page = is_entry_page(s_menu.page) && !s_menu.net.active;
         uint32_t poll_ms = entry_page ? ENTRY_POLL_MS : NET_POLL_MS;
-        if (s_menu.dirty)
-        {
+        if (s_menu.dirty) {
             s_menu.dirty = false;
             s_menu.last_net_ms = now_ms;
             menu_show(true);
-        }
-        else if ((uint32_t)(now_ms - s_menu.last_net_ms) >= poll_ms)
-        {
+        } else if ((uint32_t)(now_ms - s_menu.last_net_ms) >= poll_ms) {
             s_menu.last_net_ms = now_ms;
-            if (s_menu.net.active)
-            {
+            if (s_menu.net.active) {
                 s_menu.net.blink = !s_menu.net.blink; // the cursor digit alternates with _
             }
             menu_show(false);

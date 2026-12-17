@@ -4,8 +4,7 @@
 
 const char *jiga_fail_str(jiga_fail_t reason)
 {
-    switch (reason)
-    {
+    switch (reason) {
     case JIGA_FAIL_NONE:
         return "nenhum";
     case JIGA_FAIL_ENC_STUCK:

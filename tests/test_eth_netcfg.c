@@ -5,15 +5,13 @@
 
 static int s_checks;
 static int s_failed;
-#define CHECK(cond)                                                          \
-    do                                                                       \
-    {                                                                        \
-        s_checks++;                                                          \
-        if (!(cond))                                                         \
-        {                                                                    \
-            s_failed++;                                                      \
-            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);           \
-        }                                                                    \
+#define CHECK(cond)                                                \
+    do {                                                           \
+        s_checks++;                                                \
+        if (!(cond)) {                                             \
+            s_failed++;                                            \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+        }                                                          \
     } while (0)
 
 #define IP(a, b, c, d) (((uint32_t)(a) << 24) | ((uint32_t)(b) << 16) | ((uint32_t)(c) << 8) | (uint32_t)(d))
@@ -26,8 +24,7 @@ static eth_netcfg_t good(void)
 
 static void test_mask(void)
 {
-    for (int p = 8; p <= 30; p++)
-    {
+    for (int p = 8; p <= 30; p++) {
         uint32_t m = eth_netcfg_mask_from_prefix(p);
         CHECK(eth_netcfg_mask_valid(m));
         CHECK(eth_netcfg_prefix(m) == p);
@@ -59,8 +56,7 @@ static void test_validate(void)
     /* IP rules */
     uint32_t bad_ips[] = {0, IP(127, 0, 0, 1), IP(224, 0, 0, 1), IP(239, 1, 1, 1), IP(240, 0, 0, 1),
                           IP(255, 255, 255, 255), IP(169, 254, 3, 4), IP(192, 168, 1, 0), IP(192, 168, 1, 255)};
-    for (size_t i = 0; i < sizeof(bad_ips) / sizeof(bad_ips[0]); i++)
-    {
+    for (size_t i = 0; i < sizeof(bad_ips) / sizeof(bad_ips[0]); i++) {
         c = good();
         c.ip = bad_ips[i];
         c.gw = 0;
@@ -112,8 +108,7 @@ static void test_validate(void)
     CHECK(eth_netcfg_validate(&c) == ETH_NETCFG_ERR_BAD_DNS2);
 
     /* Error texts */
-    for (int e = ETH_NETCFG_OK; e <= ETH_NETCFG_ERR_BAD_DNS2; e++)
-    {
+    for (int e = ETH_NETCFG_OK; e <= ETH_NETCFG_ERR_BAD_DNS2; e++) {
         CHECK(strlen(eth_netcfg_err_short((eth_netcfg_err_t)e)) <= 16);
         CHECK(strlen(eth_netcfg_err_text((eth_netcfg_err_t)e)) > 0);
     }
@@ -131,8 +126,7 @@ static void test_parse_format(void)
     v = 99;
     const char *bad[] = {"1.2.3", "256.1.1.1", "1.2.3.4.5", "", " 1.2.3.4", "1.2.3.4 ", "1..2.3", "a.b.c.d",
                          "1.2.3.", ".1.2.3", "0001.2.3.4", "1.2.3.-4"};
-    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
-    {
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
         CHECK(!eth_netcfg_parse(bad[i], &v));
         CHECK(v == 99);
     }

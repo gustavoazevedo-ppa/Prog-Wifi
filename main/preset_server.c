@@ -75,8 +75,7 @@ static preset_info_t s_preset_info;
 static SemaphoreHandle_t s_data_lock;
 
 /* ─── Run state ──────────────────────────────────────────────────────────── */
-enum
-{
+enum {
     ST_IDLE = 0,
     ST_RUNNING = 1,
     ST_OK = 2,
@@ -105,8 +104,7 @@ static httpd_handle_t s_server;
 static void copy_ascii(char *dst, size_t dst_len, const char *src)
 {
     size_t n = 0;
-    for (; src != NULL && src[n] != '\0' && n + 1 < dst_len; n++)
-    {
+    for (; src != NULL && src[n] != '\0' && n + 1 < dst_len; n++) {
         unsigned char c = (unsigned char)src[n];
         dst[n] = (c >= 0x20 && c <= 0x7E) ? (char)c : '?';
     }
@@ -115,16 +113,11 @@ static void copy_ascii(char *dst, size_t dst_len, const char *src)
 
 static void format_id(const run_state_t *st, char *out, size_t out_len)
 {
-    if (st == NULL)
-    {
+    if (st == NULL) {
         out[0] = '\0';
-    }
-    else if (st->id_is_string)
-    {
+    } else if (st->id_is_string) {
         copy_ascii(out, out_len, st->id_str);
-    }
-    else
-    {
+    } else {
         snprintf(out, out_len, "%.0f", st->id_num);
     }
 }
@@ -133,11 +126,9 @@ static void format_id(const run_state_t *st, char *out, size_t out_len)
 static uint32_t crc32_calc(const uint8_t *data, size_t len)
 {
     uint32_t crc = 0xFFFFFFFFu;
-    for (size_t i = 0; i < len; i++)
-    {
+    for (size_t i = 0; i < len; i++) {
         crc ^= data[i];
-        for (int b = 0; b < 8; b++)
-        {
+        for (int b = 0; b < 8; b++) {
             crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
         }
     }
@@ -163,8 +154,7 @@ static uint32_t s_req_seq;
 
 static uint32_t hist_begin(void)
 {
-    if (s_data_lock == NULL)
-    {
+    if (s_data_lock == NULL) {
         return 0;
     }
     xSemaphoreTake(s_data_lock, portMAX_DELAY);
@@ -182,8 +172,7 @@ static uint32_t hist_begin(void)
 /* Caller holds s_data_lock. NULL if the slot was already reused. */
 static hist_slot_t *hist_slot(uint32_t seq)
 {
-    if (seq == 0)
-    {
+    if (seq == 0) {
         return NULL;
     }
     hist_slot_t *s = &s_hist[seq % PRESET_HISTORY_LEN];
@@ -194,28 +183,22 @@ static hist_slot_t *hist_slot(uint32_t seq)
 static void hist_set_request(uint32_t seq, const run_state_t *st, const char *produto, const char *cliente,
                              const char *estado)
 {
-    if (s_data_lock == NULL)
-    {
+    if (s_data_lock == NULL) {
         return;
     }
     xSemaphoreTake(s_data_lock, portMAX_DELAY);
     hist_slot_t *s = hist_slot(seq);
-    if (s != NULL)
-    {
-        if (st != NULL)
-        {
+    if (s != NULL) {
+        if (st != NULL) {
             format_id(st, s->e.id, sizeof(s->e.id));
         }
-        if (produto != NULL)
-        {
+        if (produto != NULL) {
             copy_ascii(s->e.product, sizeof(s->e.product), produto);
         }
-        if (cliente != NULL)
-        {
+        if (cliente != NULL) {
             copy_ascii(s->e.cliente, sizeof(s->e.cliente), cliente);
         }
-        if (estado != NULL)
-        {
+        if (estado != NULL) {
             copy_ascii(s->e.estado, sizeof(s->e.estado), estado);
         }
     }
@@ -225,18 +208,16 @@ static void hist_set_request(uint32_t seq, const run_state_t *st, const char *pr
 /* Complete the entry with the HTTP code that was (or will be) sent. */
 static void hist_end(uint32_t seq, int code, preset_level_t level, uint16_t bytes, bool has_crc, uint32_t crc)
 {
-    if (s_data_lock == NULL)
-    {
+    if (s_data_lock == NULL) {
         return;
     }
     xSemaphoreTake(s_data_lock, portMAX_DELAY);
     hist_slot_t *s = hist_slot(seq);
-    if (s != NULL)
-    {
+    if (s != NULL) {
         s->e.code = (uint16_t)code;
-        s->e.result = (code == 200) ? PRESET_HRES_OK
-                      : (code == 400 || code == 401 || code == 409) ? PRESET_HRES_REJECTED
-                                                                     : PRESET_HRES_ERROR;
+        s->e.result = (code == 200)                       ? PRESET_HRES_OK
+            : (code == 400 || code == 401 || code == 409) ? PRESET_HRES_REJECTED
+                                                          : PRESET_HRES_ERROR;
         s->e.level = level;
         s->e.bytes = bytes;
         s->e.has_crc = has_crc;
@@ -250,17 +231,14 @@ static void hist_end(uint32_t seq, int code, preset_level_t level, uint16_t byte
 size_t preset_server_history_snapshot(preset_history_entry_t *out, size_t max)
 {
     size_t n = 0;
-    if (s_data_lock == NULL)
-    {
+    if (s_data_lock == NULL) {
         return 0;
     }
     xSemaphoreTake(s_data_lock, portMAX_DELAY);
     for (uint32_t seq = s_hist_next_seq - 1;
-         seq >= 1 && (s_hist_next_seq - seq) <= PRESET_HISTORY_LEN && n < max; seq--)
-    {
+         seq >= 1 && (s_hist_next_seq - seq) <= PRESET_HISTORY_LEN && n < max; seq--) {
         hist_slot_t *s = hist_slot(seq);
-        if (s != NULL)
-        {
+        if (s != NULL) {
             out[n++] = s->e;
         }
     }
@@ -271,13 +249,11 @@ size_t preset_server_history_snapshot(preset_history_entry_t *out, size_t max)
 bool preset_server_preset_snapshot(preset_info_t *info, uint8_t *bin, size_t bin_cap, size_t *bin_len)
 {
     bool ok = false;
-    if (s_data_lock == NULL)
-    {
+    if (s_data_lock == NULL) {
         return false;
     }
     xSemaphoreTake(s_data_lock, portMAX_DELAY);
-    if (s_preset_valid && s_preset_len <= bin_cap)
-    {
+    if (s_preset_valid && s_preset_len <= bin_cap) {
         *info = s_preset_info;
         memcpy(bin, s_preset_bin, s_preset_len);
         *bin_len = s_preset_len;
@@ -302,8 +278,7 @@ static void state_commit(const run_state_t *in)
 }
 
 /* Atomically start a run: fails (and returns the current state in *cur) if one is active. */
-typedef enum
-{
+typedef enum {
     BEGIN_OK,
     BEGIN_RUN_ACTIVE, /* a run is already in progress (*cur = that run) */
     BEGIN_ADMIN_BUSY, /* firmware update / format / reboot in progress (state untouched) */
@@ -321,21 +296,14 @@ static begin_result_t state_try_begin(const run_state_t *in, run_state_t *cur)
 {
     begin_result_t res;
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    if (s_selector_claimed)
-    {
+    if (s_selector_claimed) {
         res = BEGIN_SELECTOR_BUSY;
-    }
-    else if (s_state.status == ST_RUNNING)
-    {
+    } else if (s_state.status == ST_RUNNING) {
         *cur = s_state;
         res = BEGIN_RUN_ACTIVE;
-    }
-    else if (admin_api_blocks_runs())
-    {
+    } else if (admin_api_blocks_runs()) {
         res = BEGIN_ADMIN_BUSY;
-    }
-    else
-    {
+    } else {
         s_state = *in;
         res = BEGIN_OK;
     }
@@ -367,8 +335,7 @@ static QueueHandle_t s_job_queue;
 /* Append a message (ASCII only: anything outside 0x20..0x7E becomes '?'). */
 static void add_msg(run_state_t *st, const char *fmt, ...)
 {
-    if (st->msg_count >= PRESET_MAX_MSGS)
-    {
+    if (st->msg_count >= PRESET_MAX_MSGS) {
         return;
     }
     char *dst = st->msg[st->msg_count++];
@@ -376,10 +343,8 @@ static void add_msg(run_state_t *st, const char *fmt, ...)
     va_start(ap, fmt);
     vsnprintf(dst, PRESET_MSG_LEN, fmt, ap);
     va_end(ap);
-    for (char *p = dst; *p; p++)
-    {
-        if ((unsigned char)*p < 0x20 || (unsigned char)*p > 0x7E)
-        {
+    for (char *p = dst; *p; p++) {
+        if ((unsigned char)*p < 0x20 || (unsigned char)*p > 0x7E) {
             *p = '?';
         }
     }
@@ -390,33 +355,27 @@ static esp_err_t send_status(httpd_req_t *req, const char *http_status, const ru
 {
     cJSON *root = cJSON_CreateObject();
     cJSON *msgs = cJSON_CreateArray();
-    if (root == NULL || msgs == NULL)
-    {
+    if (root == NULL || msgs == NULL) {
         cJSON_Delete(root);
         cJSON_Delete(msgs);
         http_log_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "out of memory");
         return ESP_FAIL;
     }
 
-    if (st->id_is_string)
-    {
+    if (st->id_is_string) {
         cJSON_AddStringToObject(root, "id", st->id_str);
-    }
-    else
-    {
+    } else {
         cJSON_AddNumberToObject(root, "id", st->id_num);
     }
     cJSON_AddNumberToObject(root, "status", st->status);
-    for (int i = 0; i < st->msg_count; i++)
-    {
+    for (int i = 0; i < st->msg_count; i++) {
         cJSON_AddItemToArray(msgs, cJSON_CreateString(st->msg[i]));
     }
     cJSON_AddItemToObject(root, "message", msgs);
 
     char *json = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
-    if (json == NULL)
-    {
+    if (json == NULL) {
         http_log_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "out of memory");
         return ESP_FAIL;
     }
@@ -432,8 +391,7 @@ static esp_err_t send_status(httpd_req_t *req, const char *http_status, const ru
 static esp_err_t send_bad_request(httpd_req_t *req, const run_state_t *id_src, const char *reason)
 {
     run_state_t st = {0};
-    if (id_src != NULL)
-    {
+    if (id_src != NULL) {
         st.id_is_string = id_src->id_is_string;
         st.id_num = id_src->id_num;
         memcpy(st.id_str, id_src->id_str, sizeof(st.id_str));
@@ -459,24 +417,20 @@ static bool auth_ok(httpd_req_t *req)
 {
     char key[64];
     size_t len = httpd_req_get_hdr_value_len(req, "X-API-Key");
-    if (len == 0 || len >= sizeof(key))
-    {
+    if (len == 0 || len >= sizeof(key)) {
         return false;
     }
-    if (httpd_req_get_hdr_value_str(req, "X-API-Key", key, sizeof(key)) != ESP_OK)
-    {
+    if (httpd_req_get_hdr_value_str(req, "X-API-Key", key, sizeof(key)) != ESP_OK) {
         return false;
     }
     /* Constant-time compare */
     const char *expected = PRESET_API_KEY;
     size_t elen = strlen(expected);
-    if (strlen(key) != elen)
-    {
+    if (strlen(key) != elen) {
         return false;
     }
     unsigned char diff = 0;
-    for (size_t i = 0; i < elen; i++)
-    {
+    for (size_t i = 0; i < elen; i++) {
         diff |= (unsigned char)(key[i] ^ expected[i]);
     }
     return diff == 0;
@@ -485,13 +439,11 @@ static bool auth_ok(httpd_req_t *req)
 /* ─── Small helpers ──────────────────────────────────────────────────────── */
 static char *trim(char *s)
 {
-    while (*s && isspace((unsigned char)*s))
-    {
+    while (*s && isspace((unsigned char)*s)) {
         s++;
     }
     size_t n = strlen(s);
-    while (n > 0 && isspace((unsigned char)s[n - 1]))
-    {
+    while (n > 0 && isspace((unsigned char)s[n - 1])) {
         s[--n] = '\0';
     }
     return s;
@@ -503,16 +455,11 @@ static void get_str_field(const cJSON *root, const char *name, char *out, size_t
     out[0] = '\0';
     const cJSON *item = cJSON_GetObjectItemCaseSensitive(root, name);
     char tmp[PRESET_BASE_LEN];
-    if (cJSON_IsString(item) && item->valuestring != NULL)
-    {
+    if (cJSON_IsString(item) && item->valuestring != NULL) {
         snprintf(tmp, sizeof(tmp), "%s", item->valuestring);
-    }
-    else if (cJSON_IsNumber(item))
-    {
+    } else if (cJSON_IsNumber(item)) {
         snprintf(tmp, sizeof(tmp), "%.0f", item->valuedouble);
-    }
-    else
-    {
+    } else {
         return;
     }
     snprintf(out, out_len, "%s", trim(tmp));
@@ -526,25 +473,20 @@ static bool segment_unsafe(const char *s)
 static int read_body(httpd_req_t *req, char *buf, size_t cap)
 {
     size_t total = req->content_len;
-    if (total == 0 || total >= cap)
-    {
+    if (total == 0 || total >= cap) {
         return -1;
     }
     size_t got = 0;
     int timeouts = 0;
-    while (got < total)
-    {
+    while (got < total) {
         int r = httpd_req_recv(req, buf + got, total - got);
-        if (r == HTTPD_SOCK_ERR_TIMEOUT)
-        {
-            if (++timeouts > 3)
-            {
+        if (r == HTTPD_SOCK_ERR_TIMEOUT) {
+            if (++timeouts > 3) {
                 return -1;
             }
             continue;
         }
-        if (r <= 0)
-        {
+        if (r <= 0) {
             return -1;
         }
         got += (size_t)r;
@@ -571,21 +513,16 @@ typedef struct
 static void fetch_scan_lead(fetch_ctx_t *c, const uint8_t *d, size_t n)
 {
     static const uint8_t bom[3] = {0xEF, 0xBB, 0xBF};
-    for (size_t i = 0; i < n && !c->lead_done; i++)
-    {
+    for (size_t i = 0; i < n && !c->lead_done; i++) {
         uint8_t b = d[i];
         size_t p = c->seen++;
-        if (p < 3 && p == c->bom_len && b == bom[p])
-        {
+        if (p < 3 && p == c->bom_len && b == bom[p]) {
             c->bom_len++;
             continue;
         }
-        if (c->bom_len > 0 && c->bom_len < 3)
-        {
+        if (c->bom_len > 0 && c->bom_len < 3) {
             c->lead_done = true; /* broken BOM: not a macro */
-        }
-        else if (!isspace((int)b))
-        {
+        } else if (!isspace((int)b)) {
             c->lead_done = true;
             c->is_macro = (b == '#');
         }
@@ -596,11 +533,9 @@ static esp_err_t fetch_evt_handler(esp_http_client_event_t *evt)
 {
     fetch_ctx_t *c = (fetch_ctx_t *)evt->user_data;
     if (evt->event_id == HTTP_EVENT_ON_DATA && c != NULL &&
-        esp_http_client_get_status_code(evt->client) == 200)
-    {
+        esp_http_client_get_status_code(evt->client) == 200) {
         fetch_scan_lead(c, (const uint8_t *)evt->data, (size_t)evt->data_len);
-        if (c->len + (size_t)evt->data_len > c->cap)
-        {
+        if (c->len + (size_t)evt->data_len > c->cap) {
             c->overflow = true;
             return ESP_OK;
         }
@@ -630,16 +565,14 @@ static int fetch_preset(const char *url, fetch_ctx_t *ctx, esp_err_t *err_out)
         .skip_cert_common_name_check = true, /* phase 1: self-signed CA, no verification */
     };
     esp_http_client_handle_t client = esp_http_client_init(&cfg);
-    if (client == NULL)
-    {
+    if (client == NULL) {
         *err_out = ESP_ERR_NO_MEM;
         return -1;
     }
     esp_err_t err = esp_http_client_perform(client);
     int code = esp_http_client_get_status_code(client);
     esp_http_client_cleanup(client);
-    if (err != ESP_OK)
-    {
+    if (err != ESP_OK) {
         *err_out = err;
         return -1;
     }
@@ -651,29 +584,23 @@ static int hex_decode(char *text, size_t len, uint8_t *bin, size_t bin_cap, char
 {
     size_t n = 0;
     size_t i = 0;
-    if (len >= 3 && (uint8_t)text[0] == 0xEF && (uint8_t)text[1] == 0xBB && (uint8_t)text[2] == 0xBF)
-    {
+    if (len >= 3 && (uint8_t)text[0] == 0xEF && (uint8_t)text[1] == 0xBB && (uint8_t)text[2] == 0xBF) {
         i = 3;
     }
-    for (; i < len; i++)
-    {
-        if (isspace((unsigned char)text[i]) || text[i] == '*')
-        {
+    for (; i < len; i++) {
+        if (isspace((unsigned char)text[i]) || text[i] == '*') {
             continue; /* blanks and '*' separators are dropped */
         }
-        if (!isxdigit((unsigned char)text[i]))
-        {
+        if (!isxdigit((unsigned char)text[i])) {
             return -1;
         }
         clean_out[n++] = text[i];
     }
     clean_out[n] = '\0';
-    if (n == 0 || (n % 2) != 0 || (n / 2) > bin_cap)
-    {
+    if (n == 0 || (n % 2) != 0 || (n / 2) > bin_cap) {
         return -1;
     }
-    for (size_t k = 0; k < n; k += 2)
-    {
+    for (size_t k = 0; k < n; k += 2) {
         char pair[3] = {clean_out[k], clean_out[k + 1], 0};
         bin[k / 2] = (uint8_t)strtoul(pair, NULL, 16);
     }
@@ -685,12 +612,10 @@ static int hex_decode(char *text, size_t len, uint8_t *bin, size_t bin_cap, char
 static const uint8_t *macro_start(const char *text, size_t len)
 {
     size_t i = 0;
-    if (len >= 3 && (uint8_t)text[0] == 0xEF && (uint8_t)text[1] == 0xBB && (uint8_t)text[2] == 0xBF)
-    {
+    if (len >= 3 && (uint8_t)text[0] == 0xEF && (uint8_t)text[1] == 0xBB && (uint8_t)text[2] == 0xBF) {
         i = 3;
     }
-    while (i < len && isspace((unsigned char)text[i]))
-    {
+    while (i < len && isspace((unsigned char)text[i])) {
         i++;
     }
     return (i < len && text[i] == '#') ? (const uint8_t *)&text[i] : NULL;
@@ -702,7 +627,7 @@ static void preset_commit_locked(size_t len, uint32_t seq, const char *id, const
     s_preset_len = len;
     s_preset_valid = true;
     s_preset_is_macro = len > 0 && s_preset_bin[0] == '#' &&
-                        selector_macro_validate(s_preset_bin, len) == SELECTOR_MACRO_OK;
+        selector_macro_validate(s_preset_bin, len) == SELECTOR_MACRO_OK;
     s_preset_info.seq = seq;
     copy_ascii(s_preset_info.id, sizeof(s_preset_info.id), id);
     copy_ascii(s_preset_info.source, sizeof(s_preset_info.source), source);
@@ -722,8 +647,7 @@ static void preset_clear(void)
     memset(&s_preset_info, 0, sizeof(s_preset_info));
     xSemaphoreGive(s_data_lock);
 }
-typedef enum
-{
+typedef enum {
     PRESET_LOAD_OK = 0,
     PRESET_LOAD_BAD_MACRO,
     PRESET_LOAD_BAD_HEX
@@ -744,22 +668,18 @@ static preset_load_t preset_load_text(char *text, size_t len, char *clean, uint3
      * text, its CRC and the log line only hold the payload. */
     len = selector_macro_strip_comments(text, len);
     const uint8_t *mstart = macro_start(text, len);
-    if (mstart != NULL)
-    {
+    if (mstart != NULL) {
         /* Macro file: stored as raw text from the '#' on. Validated before any write, so a
          * failure leaves the previous buffer untouched. */
         size_t mlen = len - (size_t)(mstart - (const uint8_t *)text);
         /* The whole file is validated (the validator skips the BOM and blanks and enforces the
          * 2048-byte limit); only the slice from the '#' is stored. */
         selector_macro_result_t mres = selector_macro_validate((const uint8_t *)text, len);
-        if (mres == SELECTOR_MACRO_OK)
-        {
+        if (mres == SELECTOR_MACRO_OK) {
             mres = selector_macro_validate(mstart, mlen);
         }
-        if (mres != SELECTOR_MACRO_OK)
-        {
-            if (mres_out != NULL)
-            {
+        if (mres != SELECTOR_MACRO_OK) {
+            if (mres_out != NULL) {
                 *mres_out = mres;
             }
             return PRESET_LOAD_BAD_MACRO;
@@ -770,8 +690,7 @@ static preset_load_t preset_load_text(char *text, size_t len, char *clean, uint3
         *crc_out = s_preset_info.crc32;
         xSemaphoreGive(s_data_lock);
         /* Log text: line breaks as '|', other control characters as blanks */
-        for (size_t k = 0; k < mlen && k < PRESET_MAX_HEX_CHARS; k++)
-        {
+        for (size_t k = 0; k < mlen && k < PRESET_MAX_HEX_CHARS; k++) {
             clean[k] = (mstart[k] == '\n') ? '|' : (mstart[k] < 0x20 ? ' ' : (char)mstart[k]);
         }
         clean[mlen] = '\0';
@@ -781,14 +700,12 @@ static preset_load_t preset_load_text(char *text, size_t len, char *clean, uint3
     }
     xSemaphoreTake(s_data_lock, portMAX_DELAY);
     int nbytes = hex_decode(text, len, s_preset_bin, PRESET_BIN_MAX, clean);
-    if (nbytes >= 0)
-    {
+    if (nbytes >= 0) {
         preset_commit_locked((size_t)nbytes, seq, id, source, lvl);
         *crc_out = s_preset_info.crc32;
     }
     xSemaphoreGive(s_data_lock);
-    if (nbytes < 0)
-    {
+    if (nbytes < 0) {
         return PRESET_LOAD_BAD_HEX;
     }
     *is_macro_out = false;
@@ -805,12 +722,10 @@ static bool macro_lock(void)
 bool preset_server_selector_claim(void)
 {
     bool ok = false;
-    if (s_lock != NULL && xSemaphoreTake(s_lock, pdMS_TO_TICKS(PRESET_MACRO_LOCK_MS)) == pdTRUE)
-    {
+    if (s_lock != NULL && xSemaphoreTake(s_lock, pdMS_TO_TICKS(PRESET_MACRO_LOCK_MS)) == pdTRUE) {
         /* Not admin_api_blocks_runs(): it takes the admin lock with portMAX_DELAY and this runs
          * in the bridge task. The menu entry already checked it just before asking for the claim. */
-        if (s_state.status != ST_RUNNING)
-        {
+        if (s_state.status != ST_RUNNING) {
             s_selector_claimed = true;
             ok = true;
         }
@@ -821,8 +736,7 @@ bool preset_server_selector_claim(void)
 
 bool preset_server_selector_release(void)
 {
-    if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(PRESET_MACRO_LOCK_MS)) != pdTRUE)
-    {
+    if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(PRESET_MACRO_LOCK_MS)) != pdTRUE) {
         return false;
     }
     s_selector_claimed = false;
@@ -832,8 +746,7 @@ bool preset_server_selector_release(void)
 
 bool preset_server_macro_query(bool *present)
 {
-    if (!macro_lock())
-    {
+    if (!macro_lock()) {
         return false;
     }
     *present = s_preset_valid && s_preset_is_macro;
@@ -844,12 +757,10 @@ bool preset_server_macro_query(bool *present)
 bool preset_server_macro_copy(uint8_t *out, size_t cap, size_t *len)
 {
     bool ok = false;
-    if (!macro_lock())
-    {
+    if (!macro_lock()) {
         return false;
     }
-    if (s_preset_valid && s_preset_is_macro && s_preset_len <= cap)
-    {
+    if (s_preset_valid && s_preset_is_macro && s_preset_len <= cap) {
         memcpy(out, s_preset_bin, s_preset_len);
         *len = s_preset_len;
         ok = true;
@@ -861,12 +772,10 @@ bool preset_server_macro_copy(uint8_t *out, size_t cap, size_t *len)
 bool preset_server_macro_store(const uint8_t *data, size_t len)
 {
     if (data == NULL || len == 0 || len > PRESET_BIN_MAX || data[0] != '#' ||
-        selector_macro_validate(data, len) != SELECTOR_MACRO_OK)
-    {
+        selector_macro_validate(data, len) != SELECTOR_MACRO_OK) {
         return false;
     }
-    if (!macro_lock())
-    {
+    if (!macro_lock()) {
         return false;
     }
     memcpy(s_preset_bin, data, len);
@@ -885,39 +794,35 @@ preset_upload_result_t preset_server_upload(char *text, size_t len, bool *is_mac
     bool busy = s_selector_claimed || s_state.status == ST_RUNNING || admin_api_blocks_runs();
     uint32_t seq = s_hist_next_seq - 1; /* seq of the newest request, as for a recorded macro */
     xSemaphoreGive(s_lock);
-    if (busy)
-    {
+    if (busy) {
         return PRESET_UPLOAD_BUSY;
     }
     char *clean = malloc(PRESET_MAX_HEX_CHARS + 1);
-    if (clean == NULL)
-    {
+    if (clean == NULL) {
         return PRESET_UPLOAD_NO_MEM;
     }
     selector_macro_result_t mres = SELECTOR_MACRO_OK;
     preset_load_t lr = preset_load_text(text, len, clean, seq, "", "upload", PRESET_LVL_NA, is_macro, nbytes,
                                         crc, &mres);
-    if (lr == PRESET_LOAD_OK)
-    {
+    if (lr == PRESET_LOAD_OK) {
         ESP_LOGI(TAG, "preset uploaded (%s, %d bytes): %s", *is_macro ? "macro" : "hex", *nbytes, clean);
-    }
-    else
-    {
+    } else {
         ESP_LOGW(TAG, "preset upload rejected: %s (validator result %d)",
                  lr == PRESET_LOAD_BAD_MACRO ? "invalid macro" : "invalid hex", (int)mres);
     }
     free(clean);
-    switch (lr)
-    {
-    case PRESET_LOAD_OK: return PRESET_UPLOAD_OK;
-    case PRESET_LOAD_BAD_MACRO: return PRESET_UPLOAD_BAD_MACRO;
-    default: return PRESET_UPLOAD_BAD_HEX;
+    switch (lr) {
+    case PRESET_LOAD_OK:
+        return PRESET_UPLOAD_OK;
+    case PRESET_LOAD_BAD_MACRO:
+        return PRESET_UPLOAD_BAD_MACRO;
+    default:
+        return PRESET_UPLOAD_BAD_HEX;
     }
 }
 bool preset_server_run_active_try(bool *active)
 {
-    if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(PRESET_MACRO_LOCK_MS)) != pdTRUE)
-    {
+    if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(PRESET_MACRO_LOCK_MS)) != pdTRUE) {
         return false;
     }
     *active = s_state.status == ST_RUNNING;
@@ -927,20 +832,15 @@ bool preset_server_run_active_try(bool *active)
 
 bool preset_server_macro_run_finish(preset_macro_result_t r)
 {
-    if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(PRESET_MACRO_LOCK_MS)) != pdTRUE)
-    {
+    if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(PRESET_MACRO_LOCK_MS)) != pdTRUE) {
         return false;
     }
     bool handled = s_state.status == ST_RUNNING;
-    if (handled)
-    {
+    if (handled) {
         s_state.msg_count = 0;
-        if (r == PRESET_MACRO_OK)
-        {
+        if (r == PRESET_MACRO_OK) {
             s_state.status = ST_OK;
-        }
-        else
-        {
+        } else {
             static const char *const texts[] = {
                 [PRESET_MACRO_NOT_READY] = "macro: central nao pronta",
                 [PRESET_MACRO_SILENT] = "macro: central parou de responder",
@@ -952,8 +852,7 @@ bool preset_server_macro_run_finish(preset_macro_result_t r)
         }
     }
     xSemaphoreGive(s_lock);
-    if (handled)
-    {
+    if (handled) {
         ESP_LOGI(TAG, "Macro run finished: result %d", (int)r);
     }
     return true;
@@ -965,14 +864,10 @@ static void jiga_run_done(bool pass, const char *reason)
 {
     xSemaphoreTake(s_lock, portMAX_DELAY);
     bool handled = s_state.status == ST_RUNNING;
-    if (handled)
-    {
-        if (pass)
-        {
+    if (handled) {
+        if (pass) {
             s_state.status = ST_OK;
-        }
-        else
-        {
+        } else {
             s_state.status = ST_ERROR;
             add_msg(&s_state, "teste da jiga falhou: %s", reason != NULL ? reason : "desconhecido");
         }
@@ -986,8 +881,7 @@ static void sim_run_done_cb(void *arg)
 {
     xSemaphoreTake(s_lock, portMAX_DELAY);
     bool finished = false;
-    if (s_state.status == ST_RUNNING)
-    {
+    if (s_state.status == ST_RUNNING) {
         s_state.status = ST_OK;
         add_msg(&s_state, "%s", "SUCESSO");
         // add_msg(&s_state, "%s", "ERRO Teste linha 2");
@@ -995,8 +889,7 @@ static void sim_run_done_cb(void *arg)
         finished = true;
     }
     xSemaphoreGive(s_lock);
-    if (finished)
-    {
+    if (finished) {
         ESP_LOGI(TAG, "Simulated run finished: status 3 (ERROR)");
     }
 }
@@ -1032,40 +925,32 @@ static esp_err_t iniciar_process(httpd_req_t *req, job_t *job, iniciar_tmp_t *tm
     run_state_t *st = &job->st;
 
     /* --- Parse body --- */
-    if (read_body(req, tmp->body, sizeof(tmp->body)) < 0)
-    {
+    if (read_body(req, tmp->body, sizeof(tmp->body)) < 0) {
         return send_bad_request(req, NULL, "corpo vazio, ilegivel ou muito grande");
     }
     cJSON *root = cJSON_Parse(tmp->body);
-    if (root == NULL || !cJSON_IsObject(root))
-    {
+    if (root == NULL || !cJSON_IsObject(root)) {
         cJSON_Delete(root);
         return send_bad_request(req, NULL, "JSON invalido");
     }
 
     /* id: number or numeric string (echoed back with the same type) */
     const cJSON *id = cJSON_GetObjectItemCaseSensitive(root, "id");
-    if (cJSON_IsNumber(id))
-    {
+    if (cJSON_IsNumber(id)) {
         st->id_num = id->valuedouble;
-    }
-    else if (cJSON_IsString(id) && id->valuestring != NULL)
-    {
+    } else if (cJSON_IsString(id) && id->valuestring != NULL) {
         snprintf(st->id_str, sizeof(st->id_str), "%s", id->valuestring);
         char *t = trim(st->id_str);
         char *end = NULL;
         st->id_num = strtod(t, &end);
-        if (*t == '\0' || end == NULL || *end != '\0')
-        {
+        if (*t == '\0' || end == NULL || *end != '\0') {
             cJSON_Delete(root);
             st->id_str[0] = '\0';
             return send_bad_request(req, st, "id deve ser um numero ou texto numerico");
         }
         memmove(st->id_str, t, strlen(t) + 1);
         st->id_is_string = true;
-    }
-    else
-    {
+    } else {
         cJSON_Delete(root);
         return send_bad_request(req, NULL, "id ausente");
     }
@@ -1080,19 +965,15 @@ static esp_err_t iniciar_process(httpd_req_t *req, job_t *job, iniciar_tmp_t *tm
 
     /* A missing or blank caminho is valid: the test runs without any preset or macro. */
     bool has_caminho = job->caminho[0] != '\0';
-    if (has_caminho && strncasecmp(job->caminho, "http://", 7) != 0 && strncasecmp(job->caminho, "https://", 8) != 0)
-    {
+    if (has_caminho && strncasecmp(job->caminho, "http://", 7) != 0 && strncasecmp(job->caminho, "https://", 8) != 0) {
         return send_bad_request(req, st, "caminho deve comecar com http:// ou https://");
     }
-    if (segment_unsafe(job->cliente) || segment_unsafe(job->estado))
-    {
+    if (segment_unsafe(job->cliente) || segment_unsafe(job->estado)) {
         return send_bad_request(req, st, "cliente/estado contem caracteres invalidos");
     }
     size_t clen = strlen(job->caminho);
-    if (has_caminho && job->caminho[clen - 1] != '/')
-    {
-        if (clen + 1 >= sizeof(job->caminho))
-        {
+    if (has_caminho && job->caminho[clen - 1] != '/') {
+        if (clen + 1 >= sizeof(job->caminho)) {
             return send_bad_request(req, st, "caminho muito longo");
         }
         job->caminho[clen] = '/';
@@ -1103,8 +984,7 @@ static esp_err_t iniciar_process(httpd_req_t *req, job_t *job, iniciar_tmp_t *tm
      *     The selector claim (Prog menu transparent, also while recording) is checked in the
      *     same critical section. --- */
     st->status = ST_RUNNING;
-    switch (state_try_begin(st, &tmp->other))
-    {
+    switch (state_try_begin(st, &tmp->other)) {
     case BEGIN_OK:
         break;
     case BEGIN_SELECTOR_BUSY:
@@ -1126,14 +1006,12 @@ static esp_err_t iniciar_process(httpd_req_t *req, job_t *job, iniciar_tmp_t *tm
 
     /* --- Hand the request to the worker so the HTTP task stays free (/status, 409) --- */
     httpd_req_t *async_req = NULL;
-    if (httpd_req_async_handler_begin(req, &async_req) == ESP_OK)
-    {
+    if (httpd_req_async_handler_begin(req, &async_req) == ESP_OK) {
         job->req = async_req;
         job->seq = s_req_seq;
         job->t0_us = http_log_request_start_us();
         job->stack_hw = http_log_stack_free_min();
-        if (xQueueSend(s_job_queue, &job, 0) == pdTRUE)
-        {
+        if (xQueueSend(s_job_queue, &job, 0) == pdTRUE) {
             http_log_async_detach(); /* the worker logs this request when it replies */
             *handed_off = true;
             return ESP_OK; /* worker replies and completes the request */
@@ -1152,16 +1030,14 @@ static esp_err_t iniciar_process(httpd_req_t *req, job_t *job, iniciar_tmp_t *tm
 static esp_err_t iniciar_post_handler(httpd_req_t *req)
 {
     s_req_seq = hist_begin();
-    if (!auth_ok(req))
-    {
+    if (!auth_ok(req)) {
         hist_end(s_req_seq, 401, PRESET_LVL_NA, 0, false, 0);
         return send_unauthorized(req);
     }
 
     job_t *job = calloc(1, sizeof(*job));
     iniciar_tmp_t *tmp = malloc(sizeof(*tmp));
-    if (job == NULL || tmp == NULL)
-    {
+    if (job == NULL || tmp == NULL) {
         free(job);
         free(tmp);
         ESP_LOGE(TAG, "out of memory for POST /iniciar");
@@ -1174,8 +1050,7 @@ static esp_err_t iniciar_post_handler(httpd_req_t *req)
     bool handed_off = false;
     esp_err_t err = iniciar_process(req, job, tmp, &handed_off);
     free(tmp);
-    if (!handed_off)
-    {
+    if (!handed_off) {
         free(job);
     }
     return err;
@@ -1199,8 +1074,7 @@ static void run_job(job_t *job)
 
     /* --- No caminho: run the test without any preset or macro. The scratchpad is cleared so
      *     nothing stale (a preset, or a macro for [REPLAY MACRO]) is sent or replayed. --- */
-    if (caminho[0] == '\0')
-    {
+    if (caminho[0] == '\0') {
         preset_clear();
         job->level = PRESET_LVL_NA;
         job->bytes = 0;
@@ -1215,45 +1089,32 @@ static void run_job(job_t *job)
         char popup[SELECTOR_MACRO_POPUP_MAX];
         jiga_selection_t sel;
         const char *refuse = NULL;
-        if (!selector_tr_menu_popup(popup, sizeof(popup)))
-        {
+        if (!selector_tr_menu_popup(popup, sizeof(popup))) {
             refuse = "central not detected (no start screen)";
-        }
-        else
-        {
-            for (char *c = popup; *c != '\0'; c++)
-            {
-                if (*c == '/')
-                {
+        } else {
+            for (char *c = popup; *c != '\0'; c++) {
+                if (*c == '/') {
                     *c = ' '; /* the normalized pop-up joins the two LCD rows with '/' */
                 }
             }
             jiga_models_select(popup, job->produto, &sel);
-            if (sel.status == JIGA_SEL_NOTE_UNLISTED)
-            {
+            if (sel.status == JIGA_SEL_NOTE_UNLISTED) {
                 add_msg(&st, "%s", sel.msg); /* a note, not an error */
                 ESP_LOGW(TAG, "run %.0f: %s", st.id_num, sel.msg);
-            }
-            else if (sel.status != JIGA_SEL_OK)
-            {
+            } else if (sel.status != JIGA_SEL_OK) {
                 refuse = sel.msg[0] != '\0' ? sel.msg : "teste da jiga recusado";
-            }
-            else if (!jiga_link_supports(sel.test))
-            {
+            } else if (!jiga_link_supports(sel.test)) {
                 refuse = "sem teste da jiga para este modelo";
             }
         }
-        if (refuse == NULL)
-        {
+        if (refuse == NULL) {
             /* Commit the unlisted-produto note before the link can finish and edit s_state */
             state_commit(&st);
         }
-        if (refuse == NULL && !jiga_link_start(sel.test, jiga_run_done))
-        {
+        if (refuse == NULL && !jiga_link_start(sel.test, jiga_run_done)) {
             refuse = "link da jiga indisponivel";
         }
-        if (refuse != NULL)
-        {
+        if (refuse != NULL) {
             st.status = ST_ERROR;
             add_msg(&st, "%s", refuse);
             state_commit(&st);
@@ -1271,13 +1132,11 @@ static void run_job(job_t *job)
     preset_level_t lvls[3]; /* which lookup level each URL is */
     int found_idx = -1;
     int url_count = 0;
-    if (cliente[0] != '\0')
-    {
+    if (cliente[0] != '\0') {
         lvls[url_count] = PRESET_LVL_CUSTOMER;
         snprintf(urls[url_count++], PRESET_URL_LEN, "%s%s/%s", caminho, cliente, PRESET_FILE_NAME);
     }
-    if (estado[0] != '\0')
-    {
+    if (estado[0] != '\0') {
         lvls[url_count] = PRESET_LVL_STATE;
         snprintf(urls[url_count++], PRESET_URL_LEN, "%s%s/%s", caminho, estado, PRESET_FILE_NAME);
     }
@@ -1287,8 +1146,7 @@ static void run_job(job_t *job)
     fetch_ctx_t ctx = {.cap = PRESET_MAX_HEX_CHARS};
     ctx.buf = malloc(PRESET_MAX_HEX_CHARS + 1);
     char *clean = malloc(PRESET_MAX_HEX_CHARS + 1);
-    if (ctx.buf == NULL || clean == NULL)
-    {
+    if (ctx.buf == NULL || clean == NULL) {
         free(ctx.buf);
         free(clean);
         st.status = ST_ERROR;
@@ -1302,58 +1160,43 @@ static void run_job(job_t *job)
     bool found = false;
     bool only_not_found = true;
     bool macro_too_large = false; /* a 200 macro over the limit ends the fallback: terminal failure */
-    for (int i = 0; i < url_count && !found && !macro_too_large; i++)
-    {
+    for (int i = 0; i < url_count && !found && !macro_too_large; i++) {
         esp_err_t terr = ESP_OK;
         int code = fetch_preset(urls[i], &ctx, &terr);
-        if (code < 0)
-        {
+        if (code < 0) {
             only_not_found = false;
             add_msg(&st, "%s: %s", urls[i], esp_err_to_name(terr));
             ESP_LOGW(TAG, "preset %s -> %s", urls[i], esp_err_to_name(terr));
-        }
-        else if (code == 404)
-        {
+        } else if (code == 404) {
             add_msg(&st, "%s: nao encontrado (404)", urls[i]);
             ESP_LOGI(TAG, "preset %s -> 404, trying next", urls[i]);
-        }
-        else if (code == 200 && !ctx.overflow)
-        {
+        } else if (code == 200 && !ctx.overflow) {
             ESP_LOGI(TAG, "preset found: %s (%u chars)", urls[i], (unsigned)ctx.len);
             found = true;
             found_idx = i;
-        }
-        else
-        {
+        } else {
             only_not_found = false;
-            if (code == 200 && ctx.is_macro)
-            {
+            if (code == 200 && ctx.is_macro) {
                 macro_too_large = true;
                 /* A leading '#' means a macro file, not hex: report it as an invalid macro */
                 add_msg(&st, "%s: arquivo de preset nao e uma macro valida (muito grande, max %d bytes)", urls[i],
                         SELECTOR_MACRO_MAX);
-            }
-            else if (code == 200)
-            {
+            } else if (code == 200) {
                 add_msg(&st, "%s: arquivo muito grande (max %d caracteres hex)", urls[i], PRESET_MAX_HEX_CHARS);
-            }
-            else
-            {
+            } else {
                 add_msg(&st, "%s: HTTP %d", urls[i], code);
             }
             ESP_LOGW(TAG, "preset %s -> HTTP %d%s", urls[i], code, ctx.overflow ? " (too large)" : "");
         }
     }
 
-    if (!found)
-    {
+    if (!found) {
         free(ctx.buf);
         free(clean);
         st.status = ST_ERROR;
         state_commit(&st);
         job->level = only_not_found ? PRESET_LVL_NONE : PRESET_LVL_NA;
-        if (only_not_found)
-        {
+        if (only_not_found) {
             ESP_LOGW(TAG, "run %.0f failed: preset not found", st.id_num);
             job_finish(job, "404 Not Found", &st);
             return;
@@ -1374,19 +1217,15 @@ static void run_job(job_t *job)
     format_id(&st, idtxt, sizeof(idtxt));
     preset_load_t lr = preset_load_text(ctx.buf, ctx.len, clean, job->seq, idtxt, urls[found_idx], job->level,
                                         &is_macro, &nbytes, &crc, &mres);
-    if (lr != PRESET_LOAD_OK)
-    {
+    if (lr != PRESET_LOAD_OK) {
         free(ctx.buf);
         free(clean);
         st.msg_count = 0;
         st.status = ST_ERROR;
-        if (lr == PRESET_LOAD_BAD_MACRO)
-        {
+        if (lr == PRESET_LOAD_BAD_MACRO) {
             add_msg(&st, "arquivo de preset nao e uma macro valida");
             ESP_LOGW(TAG, "run %.0f failed: invalid macro (validator result %d)", st.id_num, (int)mres);
-        }
-        else
-        {
+        } else {
             add_msg(&st, "arquivo de preset nao e hex valido");
             ESP_LOGW(TAG, "run %.0f failed: invalid hex content", st.id_num);
         }
@@ -1397,12 +1236,9 @@ static void run_job(job_t *job)
     job->bytes = (uint16_t)nbytes;
     job->crc = crc;
     job->has_crc = true;    /* --- "Action": log only (UART protocol will come later) --- */
-    if (is_macro)
-    {
+    if (is_macro) {
         ESP_LOGI(TAG, "preset (macro, %d bytes): %s", nbytes, clean);
-    }
-    else
-    {
+    } else {
         ESP_LOGI(TAG, "%s", PRESET_SIM_ACTION_TEXT);
         ESP_LOGI(TAG, "preset (%d bytes): %s", nbytes, clean);
     }
@@ -1415,13 +1251,11 @@ static void run_job(job_t *job)
     st.msg_count = 0; /* success: drop the "not found" notes of skipped locations */
     st.status = ST_RUNNING;
     state_commit(&st);
-    if (is_macro)
-    {
+    if (is_macro) {
         /* The menu translator replays the stored macro and reports the result through
          * preset_server_macro_run_finish(). Requested after state_commit(): a very early result
          * is never overwritten by the local copy of the state. */
-        if (!selector_tr_menu_run_macro())
-        {
+        if (!selector_tr_menu_run_macro()) {
             st.status = ST_ERROR;
             st.msg_count = 0;
             add_msg(&st, "macro: seletor indisponivel");
@@ -1431,9 +1265,7 @@ static void run_job(job_t *job)
             return;
         }
         ESP_LOGI(TAG, "run %.0f: macro stored (%d bytes), replay requested", st.id_num, nbytes);
-    }
-    else
-    {
+    } else {
         ESP_LOGI(TAG, "run %.0f: preset in memory (%d bytes), UART transfer handed to uart_task", st.id_num, nbytes);
         xTaskNotify(s_uart_task, (uint32_t)nbytes, eSetValueWithOverwrite);
     }
@@ -1447,17 +1279,14 @@ static void run_job(job_t *job)
  * test is simulated; replace the body between the markers when the UART protocol exists. */
 static void uart_task(void *arg)
 {
-    while (1)
-    {
+    while (1) {
         uint32_t nbytes = 0;
-        if (xTaskNotifyWait(0, UINT32_MAX, &nbytes, portMAX_DELAY) != pdTRUE)
-        {
+        if (xTaskNotifyWait(0, UINT32_MAX, &nbytes, portMAX_DELAY) != pdTRUE) {
             continue;
         }
 
         /* --- UART transfer (emulated); nothing to send when the run has no preset --- */
-        if (nbytes > 0)
-        {
+        if (nbytes > 0) {
             ESP_LOGI(TAG, "%s", PRESET_SIM_ACTION_TEXT);
             uint32_t tx_ms = (nbytes * 10u * 1000u) / PRESET_UART_BAUD + 1u;
             vTaskDelay(pdMS_TO_TICKS(tx_ms));
@@ -1474,10 +1303,8 @@ static void uart_task(void *arg)
 static void worker_task(void *arg)
 {
     job_t *job = NULL;
-    while (1)
-    {
-        if (xQueueReceive(s_job_queue, &job, portMAX_DELAY) == pdTRUE && job != NULL)
-        {
+    while (1) {
+        if (xQueueReceive(s_job_queue, &job, portMAX_DELAY) == pdTRUE && job != NULL) {
             run_job(job);
         }
     }
@@ -1486,8 +1313,7 @@ static void worker_task(void *arg)
 /* ─── GET /status ────────────────────────────────────────────────────────── */
 static esp_err_t status_get_handler(httpd_req_t *req)
 {
-    if (!auth_ok(req))
-    {
+    if (!auth_ok(req)) {
         return send_unauthorized(req);
     }
     run_state_t st;
@@ -1533,18 +1359,15 @@ static void cpu_sample_cb(void *arg)
 
     int64_t now = esp_timer_get_time();
     uint64_t idle_delta = 0;
-    for (int core = 0; core < configNUMBER_OF_CORES; core++)
-    {
+    for (int core = 0; core < configNUMBER_OF_CORES; core++) {
         uint32_t cur = (uint32_t)ulTaskGetIdleRunTimeCounterForCore(core);
         idle_delta += (uint32_t)(cur - prev_idle[core]); /* modular: survives counter wrap */
         prev_idle[core] = cur;
     }
-    if (primed && now > prev_wall)
-    {
+    if (primed && now > prev_wall) {
         uint64_t capacity = (uint64_t)(now - prev_wall) * configNUMBER_OF_CORES;
         int idle_pm = (int)((idle_delta * 1000ULL) / capacity);
-        if (idle_pm > 1000)
-        {
+        if (idle_pm > 1000) {
             idle_pm = 1000;
         }
         s_cpu_permille = 1000 - idle_pm;
@@ -1556,67 +1379,74 @@ static void cpu_sample_cb(void *arg)
 /* ─── GET /info : unauthenticated device info (JSON) ─────────────────────── */
 static const char *reset_reason_str(esp_reset_reason_t r)
 {
-    switch (r)
-    {
-    case ESP_RST_POWERON: return "power on";
-    case ESP_RST_SW: return "software reset";
-    case ESP_RST_PANIC: return "panic";
-    case ESP_RST_INT_WDT: return "interrupt watchdog";
-    case ESP_RST_TASK_WDT: return "task watchdog";
-    case ESP_RST_WDT: return "other watchdog";
-    case ESP_RST_DEEPSLEEP: return "deep sleep wake";
-    case ESP_RST_BROWNOUT: return "brownout";
-    case ESP_RST_EXT: return "external pin";
-    default: return "unknown";
+    switch (r) {
+    case ESP_RST_POWERON:
+        return "power on";
+    case ESP_RST_SW:
+        return "software reset";
+    case ESP_RST_PANIC:
+        return "panic";
+    case ESP_RST_INT_WDT:
+        return "interrupt watchdog";
+    case ESP_RST_TASK_WDT:
+        return "task watchdog";
+    case ESP_RST_WDT:
+        return "other watchdog";
+    case ESP_RST_DEEPSLEEP:
+        return "deep sleep wake";
+    case ESP_RST_BROWNOUT:
+        return "brownout";
+    case ESP_RST_EXT:
+        return "external pin";
+    default:
+        return "unknown";
     }
 }
 
 static const char *ota_state_str(esp_ota_img_states_t s)
 {
-    switch (s)
-    {
-    case ESP_OTA_IMG_NEW: return "new";
-    case ESP_OTA_IMG_PENDING_VERIFY: return "pending_verify";
-    case ESP_OTA_IMG_VALID: return "valid";
-    case ESP_OTA_IMG_INVALID: return "invalid";
-    case ESP_OTA_IMG_ABORTED: return "aborted";
-    case ESP_OTA_IMG_UNDEFINED: return "undefined";
-    default: return NULL;
+    switch (s) {
+    case ESP_OTA_IMG_NEW:
+        return "new";
+    case ESP_OTA_IMG_PENDING_VERIFY:
+        return "pending_verify";
+    case ESP_OTA_IMG_VALID:
+        return "valid";
+    case ESP_OTA_IMG_INVALID:
+        return "invalid";
+    case ESP_OTA_IMG_ABORTED:
+        return "aborted";
+    case ESP_OTA_IMG_UNDEFINED:
+        return "undefined";
+    default:
+        return NULL;
     }
 }
 
 /* Add {"mac": "...", "ip": "..."|null} (or null when the interface does not exist) */
 static void json_add_iface(cJSON *parent, const char *key, esp_netif_t *netif)
 {
-    if (netif == NULL)
-    {
+    if (netif == NULL) {
         cJSON_AddNullToObject(parent, key);
         return;
     }
     cJSON *o = cJSON_AddObjectToObject(parent, key);
-    if (o == NULL)
-    {
+    if (o == NULL) {
         return;
     }
     uint8_t mac[6];
     char buf[24];
-    if (esp_netif_get_mac(netif, mac) == ESP_OK)
-    {
+    if (esp_netif_get_mac(netif, mac) == ESP_OK) {
         snprintf(buf, sizeof(buf), "%02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
         cJSON_AddStringToObject(o, "mac", buf);
-    }
-    else
-    {
+    } else {
         cJSON_AddNullToObject(o, "mac");
     }
     esp_netif_ip_info_t ip;
-    if (esp_netif_get_ip_info(netif, &ip) == ESP_OK && ip.ip.addr != 0)
-    {
+    if (esp_netif_get_ip_info(netif, &ip) == ESP_OK && ip.ip.addr != 0) {
         snprintf(buf, sizeof(buf), IPSTR, IP2STR(&ip.ip));
         cJSON_AddStringToObject(o, "ip", buf);
-    }
-    else
-    {
+    } else {
         cJSON_AddNullToObject(o, "ip");
     }
 }
@@ -1624,8 +1454,7 @@ static void json_add_iface(cJSON *parent, const char *key, esp_netif_t *netif)
 static esp_err_t info_get_handler(httpd_req_t *req)
 {
     cJSON *root = cJSON_CreateObject();
-    if (root == NULL)
-    {
+    if (root == NULL) {
         return http_log_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "out of memory");
     }
 
@@ -1643,15 +1472,12 @@ static esp_err_t info_get_handler(httpd_req_t *req)
 
     /* Wi-Fi */
     cJSON *wifi = cJSON_AddObjectToObject(root, "wifi");
-    if (wifi != NULL)
-    {
+    if (wifi != NULL) {
         cJSON_AddBoolToObject(wifi, "enabled", wifi_is_enabled());
-        if (wifi_is_enabled())
-        {
+        if (wifi_is_enabled()) {
             json_add_iface(wifi, "iface", wifi_get_netif());
             wifi_ap_record_t ap;
-            if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK)
-            {
+            if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
                 char ssid[sizeof(ap.ssid) + 1];
                 size_t k = 0;
                 for (; k < sizeof(ap.ssid) && ap.ssid[k]; k++) /* ASCII only, valid JSON/UTF-8 */
@@ -1661,29 +1487,23 @@ static esp_err_t info_get_handler(httpd_req_t *req)
                 ssid[k] = '\0';
                 cJSON_AddStringToObject(wifi, "ssid", ssid);
                 cJSON_AddNumberToObject(wifi, "rssi", ap.rssi);
-            }
-            else
-            {
+            } else {
                 cJSON_AddNullToObject(wifi, "ssid");
             }
         }
     }
     json_add_iface(root, "ethernet", ethernet_get_netif());
     cJSON *eth = cJSON_GetObjectItemCaseSensitive(root, "ethernet");
-    if (cJSON_IsObject(eth))
-    {
+    if (cJSON_IsObject(eth)) {
         int speed = 0;
         bool full = false;
         bool up = ethernet_get_link(&speed, &full);
         cJSON_AddBoolToObject(eth, "link_up", up);
         cJSON_AddStringToObject(eth, "mode", eth_netcfg_tag_text(ethernet_get_tag()));
-        if (up)
-        {
+        if (up) {
             cJSON_AddNumberToObject(eth, "speed_mbps", speed);
             cJSON_AddStringToObject(eth, "duplex", full ? "full" : "half");
-        }
-        else
-        {
+        } else {
             cJSON_AddNullToObject(eth, "speed_mbps");
             cJSON_AddNullToObject(eth, "duplex");
         }
@@ -1692,26 +1512,20 @@ static esp_err_t info_get_handler(httpd_req_t *req)
     cJSON_AddNumberToObject(root, "uptime_s", (double)(esp_timer_get_time() / 1000000LL));
 
     int cpu_pm = s_cpu_permille;
-    if (cpu_pm >= 0)
-    {
+    if (cpu_pm >= 0) {
         cJSON_AddNumberToObject(root, "cpu_percent", cpu_pm / 10.0);
-    }
-    else
-    {
+    } else {
         cJSON_AddNullToObject(root, "cpu_percent"); /* first sample window not finished yet */
     }
 
     /* App partition usage: used image length vs. partition size */
-    if (part != NULL)
-    {
+    if (part != NULL) {
         cJSON *pu = cJSON_AddObjectToObject(root, "partition_usage");
-        if (pu != NULL)
-        {
+        if (pu != NULL) {
             esp_image_metadata_t meta = {0};
             const esp_partition_pos_t pos = {.offset = part->address, .size = part->size};
             cJSON_AddNumberToObject(pu, "total_kb", part->size / 1024);
-            if (esp_image_get_metadata(&pos, &meta) == ESP_OK)
-            {
+            if (esp_image_get_metadata(&pos, &meta) == ESP_OK) {
                 cJSON_AddNumberToObject(pu, "used_kb", meta.image_len / 1024);
                 cJSON_AddNumberToObject(pu, "percent", 100.0 * (double)meta.image_len / (double)part->size);
             }
@@ -1719,8 +1533,7 @@ static esp_err_t info_get_handler(httpd_req_t *req)
     }
 
     cJSON *heap = cJSON_AddObjectToObject(root, "heap");
-    if (heap != NULL)
-    {
+    if (heap != NULL) {
         cJSON_AddNumberToObject(heap, "free", esp_get_free_heap_size());
         cJSON_AddNumberToObject(heap, "min_free", esp_get_minimum_free_heap_size());
         /* DMA-capable heap: the ENC28J60 receive buffers come from here */
@@ -1731,27 +1544,21 @@ static esp_err_t info_get_handler(httpd_req_t *req)
     cJSON_AddStringToObject(root, "reset_reason", reset_reason_str(esp_reset_reason()));
 
     uint32_t boot_cnt = 0, panic_tot = 0;
-    if (nvs_boot_counters_get(&boot_cnt, &panic_tot))
-    {
+    if (nvs_boot_counters_get(&boot_cnt, &panic_tot)) {
         cJSON_AddNumberToObject(root, "boot_count", boot_cnt);
         cJSON_AddNumberToObject(root, "panic_count", panic_tot);
-    }
-    else
-    {
+    } else {
         cJSON_AddNullToObject(root, "boot_count");
         cJSON_AddNullToObject(root, "panic_count");
     }
 
     esp_ota_img_states_t ota_state;
     const char *ota_txt = (part != NULL && esp_ota_get_state_partition(part, &ota_state) == ESP_OK)
-                              ? ota_state_str(ota_state)
-                              : NULL;
-    if (ota_txt != NULL)
-    {
+        ? ota_state_str(ota_state)
+        : NULL;
+    if (ota_txt != NULL) {
         cJSON_AddStringToObject(root, "ota_state", ota_txt);
-    }
-    else
-    {
+    } else {
         cJSON_AddNullToObject(root, "ota_state"); /* e.g. flashed over serial: no OTA state recorded */
     }
 
@@ -1760,28 +1567,21 @@ static esp_err_t info_get_handler(httpd_req_t *req)
     run_state_t st;
     state_snapshot(&st);
     cJSON *run = cJSON_AddObjectToObject(root, "test_run");
-    if (run != NULL)
-    {
+    if (run != NULL) {
         cJSON_AddNumberToObject(run, "status", st.status);
         cJSON_AddStringToObject(run, "status_text", run_txt[st.status & 3]);
-        if (st.status == ST_IDLE)
-        {
+        if (st.status == ST_IDLE) {
             cJSON_AddNullToObject(run, "id");
-        }
-        else if (st.id_is_string)
-        {
+        } else if (st.id_is_string) {
             cJSON_AddStringToObject(run, "id", st.id_str);
-        }
-        else
-        {
+        } else {
             cJSON_AddNumberToObject(run, "id", st.id_num);
         }
     }
 
     char *json = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
-    if (json == NULL)
-    {
+    if (json == NULL) {
         return http_log_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "out of memory");
     }
     httpd_resp_set_type(req, "application/json");
@@ -1796,24 +1596,20 @@ bool preset_server_basic_auth_ok(httpd_req_t *req)
 {
     char hdr[160];
     size_t len = httpd_req_get_hdr_value_len(req, "Authorization");
-    if (len == 0 || len >= sizeof(hdr))
-    {
+    if (len == 0 || len >= sizeof(hdr)) {
         return false;
     }
     if (httpd_req_get_hdr_value_str(req, "Authorization", hdr, sizeof(hdr)) != ESP_OK ||
-        strncasecmp(hdr, "Basic ", 6) != 0)
-    {
+        strncasecmp(hdr, "Basic ", 6) != 0) {
         return false;
     }
     unsigned char decoded[96];
     size_t dlen = 0;
     const char *b64 = hdr + 6;
-    while (*b64 == ' ')
-    {
+    while (*b64 == ' ') {
         b64++;
     }
-    if (mbedtls_base64_decode(decoded, sizeof(decoded) - 1, &dlen, (const unsigned char *)b64, strlen(b64)) != 0)
-    {
+    if (mbedtls_base64_decode(decoded, sizeof(decoded) - 1, &dlen, (const unsigned char *)b64, strlen(b64)) != 0) {
         return false;
     }
     decoded[dlen] = '\0';
@@ -1821,13 +1617,11 @@ bool preset_server_basic_auth_ok(httpd_req_t *req)
     /* Constant-time compare against "user:pass" */
     const char *expected = CONSOLE_AUTH_USER ":" CONSOLE_AUTH_PASS;
     size_t elen = strlen(expected);
-    if (dlen != elen)
-    {
+    if (dlen != elen) {
         return false;
     }
     unsigned char diff = 0;
-    for (size_t i = 0; i < elen; i++)
-    {
+    for (size_t i = 0; i < elen; i++) {
         diff |= (unsigned char)(decoded[i] ^ (unsigned char)expected[i]);
     }
     return diff == 0;
@@ -1847,8 +1641,7 @@ bool preset_server_running(void)
 
 static esp_err_t console_handler(httpd_req_t *req)
 {
-    if (!preset_server_basic_auth_ok(req))
-    {
+    if (!preset_server_basic_auth_ok(req)) {
         ESP_LOGW(TAG, "%s /console rejected (401): bad or missing basic auth", req->method == HTTP_POST ? "POST" : "GET");
         http_log_set_status(req, "401 Unauthorized");
         httpd_resp_set_hdr(req, "WWW-Authenticate", "Basic realm=\"Prog\"");
@@ -1857,8 +1650,7 @@ static esp_err_t console_handler(httpd_req_t *req)
 
     char msg[128];
     const char *http = "200 OK";
-    switch (log_server_request_open())
-    {
+    switch (log_server_request_open()) {
     case LOG_OPEN_STARTED:
         snprintf(msg, sizeof(msg), "Log console open on TCP port %d for %d s. Connect now.\n",
                  LOG_SERVER_PORT, LOG_SERVER_WINDOW_S);
@@ -1885,8 +1677,7 @@ static esp_err_t console_handler(httpd_req_t *req)
 /* ─── Start ──────────────────────────────────────────────────────────────── */
 void preset_server_start(void)
 {
-    if (s_server != NULL)
-    {
+    if (s_server != NULL) {
         return;
     }
 
@@ -1909,12 +1700,9 @@ void preset_server_start(void)
         .callback = cpu_sample_cb,
         .name = "cpu_sample",
     };
-    if (esp_timer_create(&cpu_args, &s_cpu_timer) == ESP_OK)
-    {
+    if (esp_timer_create(&cpu_args, &s_cpu_timer) == ESP_OK) {
         esp_timer_start_periodic(s_cpu_timer, (uint64_t)CPU_SAMPLE_MS * 1000ULL);
-    }
-    else
-    {
+    } else {
         ESP_LOGW(TAG, "CPU usage sampler not started");
     }
 
@@ -1927,8 +1715,7 @@ void preset_server_start(void)
     config.max_uri_handlers = 20; /* 7 here + 10 admin endpoints (admin_api.c) */
     config.recv_wait_timeout = 10;
 
-    if (httpd_start(&s_server, &config) != ESP_OK)
-    {
+    if (httpd_start(&s_server, &config) != ESP_OK) {
         ESP_LOGE(TAG, "httpd_start failed");
         s_server = NULL;
         return;

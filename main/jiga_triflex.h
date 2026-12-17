@@ -38,8 +38,7 @@
 #define JIGA_TRIFLEX_WINDOW_TIMEOUT_MS 10000
 #endif
 
-typedef enum
-{
+typedef enum {
     JIGA_GUARD_NONE = 0,
     JIGA_GUARD_START, /* marks the side seen */
     JIGA_GUARD_STOP, /* needs the side marked */

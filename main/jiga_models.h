@@ -24,8 +24,7 @@
 #define JIGA_PRODUTO_CHECK_ENABLED 0
 #endif
 
-typedef enum
-{
+typedef enum {
     JIGA_MODEL_UNKNOWN = 0,
     JIGA_MODEL_LEGERO_V2,
     JIGA_MODEL_CANCELA_V1,
@@ -38,8 +37,7 @@ typedef enum
     JIGA_MODEL_FACILITY_AXIS
 } jiga_model_t;
 
-typedef enum
-{
+typedef enum {
     JIGA_SEL_OK = 0,
     JIGA_SEL_NOTE_UNLISTED, /* run allowed, msg holds a note */
     JIGA_SEL_REFUSE_POPUP_UNKNOWN,

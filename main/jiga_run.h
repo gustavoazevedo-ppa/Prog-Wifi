@@ -24,8 +24,7 @@
 /* Margin added to the computed total run limit. */
 #define JIGA_TOTAL_MARGIN_MS 10000
 
-typedef enum
-{
+typedef enum {
     JIGA_TEST_NONE = 0, /* recognised model with no jig test implemented */
     JIGA_TEST_LEGERO,
     JIGA_TEST_HIBRIDA_AXIS, /* Agility Hibrida V1.4-V1.7 and Axis V1.0-V1.2 */
@@ -36,15 +35,13 @@ typedef enum
     JIGA_TEST_FACILITY /* Triflex Facility / Facility Axis: id 'L', set 20 */
 } jiga_test_t;
 
-typedef enum
-{
+typedef enum {
     JIGA_RUN_RUNNING = 0,
     JIGA_RUN_PASS,
     JIGA_RUN_FAIL
 } jiga_run_t;
 
-typedef enum
-{
+typedef enum {
     JIGA_FAIL_NONE = 0,
     JIGA_FAIL_ENC_STUCK, /* encoder A equals B */
     JIGA_FAIL_NO_RESPONSE,

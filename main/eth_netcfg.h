@@ -9,8 +9,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-typedef enum
-{
+typedef enum {
     ETH_NETCFG_DHCP = 0,
     ETH_NETCFG_STATIC = 1
 } eth_netcfg_mode_t;
@@ -25,8 +24,7 @@ typedef struct
     uint32_t dns2; /* 0 = none */
 } eth_netcfg_t;
 
-typedef enum
-{
+typedef enum {
     ETH_NETCFG_OK = 0,
     ETH_NETCFG_ERR_BAD_MODE,
     ETH_NETCFG_ERR_BAD_IP,
@@ -36,8 +34,7 @@ typedef enum
     ETH_NETCFG_ERR_BAD_DNS2
 } eth_netcfg_err_t;
 
-typedef enum
-{
+typedef enum {
     ETH_TAG_DHCP = 0,
     ETH_TAG_AUTOIP,
     ETH_TAG_STATIC

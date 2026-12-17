@@ -36,16 +36,14 @@ bool preset_server_basic_auth_ok(httpd_req_t *req);
 #define PRESET_BIN_MAX 2048    /* max decoded preset size (bytes) */
 #define PRESET_MAX_HEX_CHARS 6144 /* max preset / macro file size (download and upload): 2 KB binary = 4096 hex chars, plus slack */
 
-typedef enum
-{
+typedef enum {
     PRESET_HRES_RUNNING = 0, /* accepted, reply not decided yet */
     PRESET_HRES_OK,          /* 200: preset found and run started */
     PRESET_HRES_ERROR,       /* accepted but failed (404 / 500) */
     PRESET_HRES_REJECTED,    /* never started (400 / 401 / 409) */
 } preset_hist_result_t;
 
-typedef enum
-{
+typedef enum {
     PRESET_LVL_NA = 0,   /* not applicable / unknown */
     PRESET_LVL_CUSTOMER, /* {caminho}/{cliente}/preset.conf */
     PRESET_LVL_STATE,    /* {caminho}/{estado}/preset.conf */
@@ -116,8 +114,7 @@ bool preset_server_macro_store(const uint8_t *data, size_t len);
  * 6144 bytes) in the scratchpad, source "upload". Same rules as the /iniciar download: "//"
  * comments are removed, a macro or a hex preset is told apart and validated, and nothing is
  * written on failure. text is modified in place. For the admin API upload. */
-typedef enum
-{
+typedef enum {
     PRESET_UPLOAD_OK = 0,
     PRESET_UPLOAD_BUSY,      /* a test run is active, or the selector is in use */
     PRESET_UPLOAD_BAD_MACRO,
@@ -126,8 +123,7 @@ typedef enum
 } preset_upload_result_t;
 preset_upload_result_t preset_server_upload(char *text, size_t len, bool *is_macro, int *nbytes, uint32_t *crc);
 /* Result of a macro replay started by POST /iniciar (reported by the menu translator). */
-typedef enum
-{
+typedef enum {
     PRESET_MACRO_OK = 0,
     PRESET_MACRO_NOT_READY,   /* central not back on its start screen in time */
     PRESET_MACRO_SILENT,      /* central stopped talking during the replay */

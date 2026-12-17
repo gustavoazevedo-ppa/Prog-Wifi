@@ -7,8 +7,7 @@
 uint8_t jiga_wire_checksum(const uint8_t *data, size_t n)
 {
     uint8_t x = 0;
-    for (size_t i = 0; i < n; i++)
-    {
+    for (size_t i = 0; i < n; i++) {
         x ^= data[i];
     }
     return (uint8_t)~x;
@@ -17,8 +16,7 @@ uint8_t jiga_wire_checksum(const uint8_t *data, size_t n)
 size_t jiga_wire_build_request(jiga_family_t family, uint8_t cmd1, uint8_t cmd2,
                                uint8_t cmd3, uint8_t *out, size_t cap)
 {
-    if (family != JIGA_FAMILY_POP || out == NULL || cap < JIGA_POP_REQ_LEN)
-    {
+    if (family != JIGA_FAMILY_POP || out == NULL || cap < JIGA_POP_REQ_LEN) {
         return 0;
     }
     out[0] = JIGA_HEADER;
@@ -47,13 +45,10 @@ void jiga_wire_parser_init(jiga_parser_t *p, jiga_family_t family)
 /* Drops the partial frame; a rejected byte that is itself a header starts a new one. */
 static void parser_reject(jiga_parser_t *p, uint8_t byte)
 {
-    if (byte == JIGA_HEADER)
-    {
+    if (byte == JIGA_HEADER) {
         p->buf[0] = byte;
         p->len = 1;
-    }
-    else
-    {
+    } else {
         p->len = 0;
     }
 }
@@ -62,8 +57,7 @@ static void parser_reject(jiga_parser_t *p, uint8_t byte)
 size_t jiga_wire_build_triflex_request(uint8_t id, uint8_t cmd, uint8_t *out, size_t cap)
 {
     if ((id != JIGA_TRIFLEX_ID_CONNECT && id != JIGA_TRIFLEX_ID_FACILITY) || out == NULL ||
-        cap < JIGA_TRIFLEX_REQ_LEN)
-    {
+        cap < JIGA_TRIFLEX_REQ_LEN) {
         return 0;
     }
     out[0] = JIGA_HEADER;
@@ -80,48 +74,41 @@ size_t jiga_wire_build_triflex_request(uint8_t id, uint8_t cmd, uint8_t *out, si
 static bool triflex_id_ok(uint8_t id)
 {
     return id == JIGA_TRIFLEX_ID_CONNECT || id == JIGA_TRIFLEX_ID_FACILITY || id == 0x00 ||
-           id == JIGA_TRIFLEX_ID_AXIS;
+        id == JIGA_TRIFLEX_ID_AXIS;
 }
 
 /* One byte through the Triflex state machine. Sets *failed when a complete
  * frame fails the checksum or stop check (the buffer is left intact). */
 static bool triflex_push(jiga_parser_t *p, uint8_t byte, jiga_response_t *out, bool *failed)
 {
-    if (p->len == 0)
-    {
-        if (byte == JIGA_HEADER)
-        {
+    if (p->len == 0) {
+        if (byte == JIGA_HEADER) {
             p->buf[0] = byte;
             p->len = 1;
         }
         return false;
     }
-    if (p->len == 1 && byte != JIGA_TRIFLEX_RESP_LEN && byte != JIGA_TRIFLEX_RESP_LEN_IA)
-    {
+    if (p->len == 1 && byte != JIGA_TRIFLEX_RESP_LEN && byte != JIGA_TRIFLEX_RESP_LEN_IA) {
         parser_reject(p, byte);
         return false;
     }
-    if (p->len == 2 && !triflex_id_ok(byte))
-    {
+    if (p->len == 2 && !triflex_id_ok(byte)) {
         parser_reject(p, byte);
         return false;
     }
 
     p->buf[p->len++] = byte;
-    if (p->len < p->buf[1])
-    {
+    if (p->len < p->buf[1]) {
         return false;
     }
 
     if (p->buf[p->len - 1] != JIGA_TRIFLEX_STOP ||
-        p->buf[p->len - 2] != jiga_wire_checksum(p->buf, (size_t)p->len - 2))
-    {
+        p->buf[p->len - 2] != jiga_wire_checksum(p->buf, (size_t)p->len - 2)) {
         *failed = true;
         return false;
     }
 
-    if (out != NULL)
-    {
+    if (out != NULL) {
         out->family = p->family;
         out->len = p->len;
         memcpy(out->raw, p->buf, p->len);
@@ -136,27 +123,22 @@ static bool triflex_push(jiga_parser_t *p, uint8_t byte, jiga_response_t *out, b
  * bytes still queued behind it are kept for the next call. */
 static bool triflex_feed(jiga_parser_t *p, uint8_t byte, jiga_response_t *out)
 {
-    if (p->pend_len < sizeof(p->pend))
-    {
+    if (p->pend_len < sizeof(p->pend)) {
         p->pend[p->pend_len++] = byte;
     }
-    while (p->pend_len > 0)
-    {
+    while (p->pend_len > 0) {
         bool failed = false;
         uint8_t b = p->pend[0];
 
         p->pend_len--;
         memmove(p->pend, p->pend + 1, p->pend_len);
-        if (triflex_push(p, b, out, &failed))
-        {
+        if (triflex_push(p, b, out, &failed)) {
             return true;
         }
-        if (failed)
-        {
+        if (failed) {
             size_t n = (size_t)p->len - 1;
 
-            if (n + p->pend_len > sizeof(p->pend))
-            {
+            if (n + p->pend_len > sizeof(p->pend)) {
                 n = sizeof(p->pend) - p->pend_len; /* cannot happen: the queue holds at most one frame */
             }
             memmove(p->pend + n, p->pend, p->pend_len);
@@ -170,44 +152,36 @@ static bool triflex_feed(jiga_parser_t *p, uint8_t byte, jiga_response_t *out)
 
 bool jiga_wire_parser_feed(jiga_parser_t *p, uint8_t byte, jiga_response_t *out)
 {
-    if (p->family == JIGA_FAMILY_TRIFLEX)
-    {
+    if (p->family == JIGA_FAMILY_TRIFLEX) {
         return triflex_feed(p, byte, out);
     }
-    if (p->family != JIGA_FAMILY_POP)
-    {
+    if (p->family != JIGA_FAMILY_POP) {
         return false;
     }
 
-    if (p->len == 0)
-    {
-        if (byte == JIGA_HEADER)
-        {
+    if (p->len == 0) {
+        if (byte == JIGA_HEADER) {
             p->buf[0] = byte;
             p->len = 1;
         }
         return false;
     }
 
-    if (p->len == 1 && byte != JIGA_POP_RESP_SIZE)
-    {
+    if (p->len == 1 && byte != JIGA_POP_RESP_SIZE) {
         parser_reject(p, byte);
         return false;
     }
-    if (p->len == 2 && byte != JIGA_POP_ID)
-    {
+    if (p->len == 2 && byte != JIGA_POP_ID) {
         parser_reject(p, byte);
         return false;
     }
 
     p->buf[p->len++] = byte;
-    if (p->len < JIGA_POP_RESP_ACCEPT_LEN)
-    {
+    if (p->len < JIGA_POP_RESP_ACCEPT_LEN) {
         return false;
     }
 
-    if (out != NULL)
-    {
+    if (out != NULL) {
         out->family = p->family;
         out->len = p->len;
         memcpy(out->raw, p->buf, p->len);

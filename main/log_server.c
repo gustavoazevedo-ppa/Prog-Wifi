@@ -39,13 +39,11 @@ static void ring_write(const char *data, size_t len)
     portENTER_CRITICAL(&s_mux);
     uint32_t idx = s_head & (LOG_RING_SIZE - 1);
     size_t first = LOG_RING_SIZE - idx;
-    if (first > len)
-    {
+    if (first > len) {
         first = len;
     }
     memcpy(&s_ring[idx], data, first);
-    if (len > first)
-    {
+    if (len > first) {
         memcpy(s_ring, data + first, len - first);
     }
     s_head += (uint32_t)len;
@@ -60,8 +58,7 @@ static size_t ring_read(uint32_t *pos, char *out, size_t max, uint32_t *dropped)
     portENTER_CRITICAL(&s_mux);
     uint32_t behind = s_head - *pos;
     *dropped = 0;
-    if (behind > LOG_RING_SIZE)
-    {
+    if (behind > LOG_RING_SIZE) {
         *dropped = behind - LOG_RING_SIZE;
         *pos = s_head - LOG_RING_SIZE;
         behind = LOG_RING_SIZE;
@@ -69,13 +66,11 @@ static size_t ring_read(uint32_t *pos, char *out, size_t max, uint32_t *dropped)
     n = behind < max ? behind : max;
     uint32_t idx = *pos & (LOG_RING_SIZE - 1);
     size_t first = LOG_RING_SIZE - idx;
-    if (first > n)
-    {
+    if (first > n) {
         first = n;
     }
     memcpy(out, &s_ring[idx], first);
-    if (n > first)
-    {
+    if (n > first) {
         memcpy(out + first, s_ring, n - first);
     }
     *pos += (uint32_t)n;
@@ -88,16 +83,13 @@ static uint32_t ring_start_pos(void)
 {
     portENTER_CRITICAL(&s_mux);
     uint32_t pos = 0;
-    if (s_head > LOG_RING_SIZE)
-    {
+    if (s_head > LOG_RING_SIZE) {
         pos = s_head - LOG_RING_SIZE;
         /* The oldest line is probably cut in half: skip to the next newline */
-        while (pos != s_head && s_ring[pos & (LOG_RING_SIZE - 1)] != '\n')
-        {
+        while (pos != s_head && s_ring[pos & (LOG_RING_SIZE - 1)] != '\n') {
             pos++;
         }
-        if (pos != s_head)
-        {
+        if (pos != s_head) {
             pos++;
         }
     }
@@ -115,10 +107,8 @@ static int log_vprintf(const char *fmt, va_list args)
     char line[LOG_LINE_MAX];
     int n = vsnprintf(line, sizeof(line), fmt, copy);
     va_end(copy);
-    if (n > 0)
-    {
-        if (n >= (int)sizeof(line))
-        {
+    if (n > 0) {
+        if (n >= (int)sizeof(line)) {
             n = sizeof(line) - 1;
             memcpy(line + n - 4, "...\n", 4);
         }
@@ -129,8 +119,7 @@ static int log_vprintf(const char *fmt, va_list args)
 
 void log_server_install_hook(void)
 {
-    if (s_orig_vprintf == NULL)
-    {
+    if (s_orig_vprintf == NULL) {
         s_orig_vprintf = esp_log_set_vprintf(log_vprintf);
     }
 }
@@ -138,11 +127,9 @@ void log_server_install_hook(void)
 /* --- TCP side --- */
 static bool send_all(int sock, const char *data, size_t len)
 {
-    while (len > 0)
-    {
+    while (len > 0) {
         int w = send(sock, data, len, 0);
-        if (w <= 0)
-        {
+        if (w <= 0) {
             return false;
         }
         data += w;
@@ -157,10 +144,8 @@ static bool send_text(int sock, const char *in, size_t len)
     char out[LOG_CHUNK * 2 + 8];
     size_t o = 0;
     static char prev = 0;
-    for (size_t i = 0; i < len; i++)
-    {
-        if (in[i] == '\n' && prev != '\r')
-        {
+    for (size_t i = 0; i < len; i++) {
+        if (in[i] == '\n' && prev != '\r') {
             out[o++] = '\r';
         }
         out[o++] = in[i];
@@ -174,8 +159,7 @@ static bool send_text(int sock, const char *in, size_t len)
  * States: IDLE (no socket open) -> LISTENING (port open, waiting for a client,
  * at most LOG_SERVER_WINDOW_S) -> CLIENT (listener already closed, streaming)
  * -> IDLE again as soon as the client disconnects. */
-typedef enum
-{
+typedef enum {
     LS_IDLE,
     LS_LISTENING,
     LS_CLIENT,
@@ -196,31 +180,23 @@ static void set_state(ls_state_t st)
 log_open_result_t log_server_request_open(void)
 {
     log_open_result_t res;
-    if (s_task == NULL)
-    {
+    if (s_task == NULL) {
         return LOG_OPEN_ERROR;
     }
     portENTER_CRITICAL(&s_state_mux);
-    if (s_state == LS_CLIENT)
-    {
+    if (s_state == LS_CLIENT) {
         res = LOG_OPEN_BUSY;
-    }
-    else
-    {
+    } else {
         s_deadline_us = esp_timer_get_time() + (int64_t)LOG_SERVER_WINDOW_S * 1000000LL;
-        if (s_state == LS_LISTENING)
-        {
+        if (s_state == LS_LISTENING) {
             res = LOG_OPEN_EXTENDED;
-        }
-        else
-        {
+        } else {
             s_state = LS_LISTENING;
             res = LOG_OPEN_STARTED;
         }
     }
     portEXIT_CRITICAL(&s_state_mux);
-    if (res == LOG_OPEN_STARTED)
-    {
+    if (res == LOG_OPEN_STARTED) {
         xTaskNotifyGive(s_task);
     }
     return res;
@@ -229,8 +205,7 @@ log_open_result_t log_server_request_open(void)
 static int open_listener(void)
 {
     int ls = socket(AF_INET, SOCK_STREAM, IPPROTO_IP);
-    if (ls < 0)
-    {
+    if (ls < 0) {
         ESP_LOGE(TAG, "socket() failed: errno %d", errno);
         return -1;
     }
@@ -241,8 +216,7 @@ static int open_listener(void)
         .sin_addr.s_addr = htonl(INADDR_ANY),
         .sin_port = htons(LOG_SERVER_PORT),
     };
-    if (bind(ls, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(ls, 1) != 0)
-    {
+    if (bind(ls, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(ls, 1) != 0) {
         ESP_LOGE(TAG, "bind/listen on port %d failed: errno %d", LOG_SERVER_PORT, errno);
         close(ls);
         return -1;
@@ -253,26 +227,22 @@ static int open_listener(void)
 /* Wait for one client until the window expires. Returns the client socket or -1. */
 static int wait_for_client(int ls)
 {
-    while (1)
-    {
+    while (1) {
         portENTER_CRITICAL(&s_state_mux);
         int64_t deadline = s_deadline_us; /* may be extended by another request */
         portEXIT_CRITICAL(&s_state_mux);
-        if (esp_timer_get_time() >= deadline)
-        {
+        if (esp_timer_get_time() >= deadline) {
             return -1;
         }
         fd_set rfds;
         FD_ZERO(&rfds);
         FD_SET(ls, &rfds);
         struct timeval tv = {.tv_sec = 0, .tv_usec = 200000};
-        if (select(ls + 1, &rfds, NULL, NULL, &tv) > 0 && FD_ISSET(ls, &rfds))
-        {
+        if (select(ls + 1, &rfds, NULL, NULL, &tv) > 0 && FD_ISSET(ls, &rfds)) {
             struct sockaddr_in peer;
             socklen_t plen = sizeof(peer);
             int cs = accept(ls, (struct sockaddr *)&peer, &plen);
-            if (cs >= 0)
-            {
+            if (cs >= 0) {
                 ESP_LOGI(TAG, "client connected from " IPSTR, IP2STR((const esp_ip4_addr_t *)&peer.sin_addr.s_addr));
                 return cs;
             }
@@ -289,13 +259,10 @@ static bool handle_key(int cs, char key)
     char msg[64];
     int m = 0;
 
-    if (key == 't' || key == 'T')
-    {
+    if (key == 't' || key == 'T') {
         selector_bridge_set_tap(!selector_bridge_get_tap());
         m = snprintf(msg, sizeof(msg), "\r\n[frame tap %s]\r\n", selector_bridge_get_tap() ? "ON" : "OFF");
-    }
-    else if (key == 'r' || key == 'R')
-    {
+    } else if (key == 'r' || key == 'R') {
         selector_bridge_set_tap_changes_only(!selector_bridge_get_tap_changes_only());
         m = snprintf(msg, sizeof(msg), "\r\n[tap repeated frames: %s]\r\n",
                      selector_bridge_get_tap_changes_only() ? "SKIPPED" : "SHOWN");
@@ -311,71 +278,54 @@ static void stream_loop(int cs)
     setsockopt(cs, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
 
     static const char banner[] = "--- Prog Wi-Fi log console (keys: t = frame tap, r = tap repeats) ---\r\n";
-    if (!send_all(cs, banner, sizeof(banner) - 1))
-    {
+    if (!send_all(cs, banner, sizeof(banner) - 1)) {
         return;
     }
     uint32_t pos = ring_start_pos();
     int iac = 0; /* 0 = plain, 1 = after IAC, 2 = after IAC WILL/WONT/DO/DONT */
 
-    while (1)
-    {
+    while (1) {
         /* Act on the tap keys, ignore the rest of what the client types; detect disconnects */
         fd_set rfds;
         FD_ZERO(&rfds);
         FD_SET(cs, &rfds);
         struct timeval tv = {.tv_sec = 0, .tv_usec = 50000};
         int r = select(cs + 1, &rfds, NULL, NULL, &tv);
-        if (r > 0 && FD_ISSET(cs, &rfds))
-        {
+        if (r > 0 && FD_ISSET(cs, &rfds)) {
             unsigned char in[32];
             int k = recv(cs, in, sizeof(in), MSG_DONTWAIT);
-            if (k == 0 || (k < 0 && errno != EWOULDBLOCK && errno != EAGAIN))
-            {
+            if (k == 0 || (k < 0 && errno != EWOULDBLOCK && errno != EAGAIN)) {
                 return;
             }
-            for (int i = 0; i < k; i++)
-            {
-                if (iac == 1)
-                {
+            for (int i = 0; i < k; i++) {
+                if (iac == 1) {
                     iac = (in[i] >= 251 && in[i] <= 254) ? 2 : 0;
-                }
-                else if (iac == 2)
-                {
+                } else if (iac == 2) {
                     iac = 0;
-                }
-                else if (in[i] == TELNET_IAC)
-                {
+                } else if (in[i] == TELNET_IAC) {
                     iac = 1;
-                }
-                else if (!handle_key(cs, (char)in[i]))
-                {
+                } else if (!handle_key(cs, (char)in[i])) {
                     return;
                 }
             }
         }
 
         /* Stream new log data */
-        for (int i = 0; i < 16; i++)
-        {
+        for (int i = 0; i < 16; i++) {
             char chunk[LOG_CHUNK];
             uint32_t dropped = 0;
             size_t n = ring_read(&pos, chunk, sizeof(chunk), &dropped);
-            if (dropped > 0)
-            {
+            if (dropped > 0) {
                 char note[48];
                 int m = snprintf(note, sizeof(note), "\r\n[... %u bytes dropped ...]\r\n", (unsigned)dropped);
-                if (!send_all(cs, note, (size_t)m))
-                {
+                if (!send_all(cs, note, (size_t)m)) {
                     return;
                 }
             }
-            if (n == 0)
-            {
+            if (n == 0) {
                 break;
             }
-            if (!send_text(cs, chunk, n))
-            {
+            if (!send_text(cs, chunk, n)) {
                 return;
             }
         }
@@ -391,13 +341,11 @@ static void stream_to_client(int cs)
 
 static void log_task(void *arg)
 {
-    while (1)
-    {
+    while (1) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY); /* sleep until the endpoint opens the port */
 
         int ls = open_listener();
-        if (ls < 0)
-        {
+        if (ls < 0) {
             set_state(LS_IDLE);
             continue;
         }
@@ -406,8 +354,7 @@ static void log_task(void *arg)
         int cs = wait_for_client(ls);
         close(ls); /* port closed again: after a connection or after the timeout */
 
-        if (cs < 0)
-        {
+        if (cs < 0) {
             ESP_LOGI(TAG, "no client connected, port %d CLOSED", LOG_SERVER_PORT);
             set_state(LS_IDLE);
             continue;
@@ -424,12 +371,10 @@ static void log_task(void *arg)
 
 void log_server_start(void)
 {
-    if (s_task != NULL)
-    {
+    if (s_task != NULL) {
         return;
     }
-    if (xTaskCreate(log_task, "log_server", 4096, NULL, 3, &s_task) != pdPASS)
-    {
+    if (xTaskCreate(log_task, "log_server", 4096, NULL, 3, &s_task) != pdPASS) {
         s_task = NULL;
         ESP_LOGE(TAG, "could not create log server task");
     }

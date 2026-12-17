@@ -29,75 +29,75 @@
 #endif
 
 typedef enum {
-  SELECTOR_ROLE_SELECTOR = 0, // Prog plays the selector (central side)
-  SELECTOR_ROLE_HOST          // Prog plays the host (real selector side)
+    SELECTOR_ROLE_SELECTOR = 0, // Prog plays the selector (central side)
+    SELECTOR_ROLE_HOST          // Prog plays the host (real selector side)
 } selector_role_t;
 
 typedef enum {
-  SELECTOR_SIDE_CENTRAL = 0,
-  SELECTOR_SIDE_SELECTOR
+    SELECTOR_SIDE_CENTRAL = 0,
+    SELECTOR_SIDE_SELECTOR
 } selector_side_t;
 
 typedef enum {
-  SELECTOR_EVT_MSG = 0, // a message: dir and msg are valid; from the panel port
+    SELECTOR_EVT_MSG = 0, // a message: dir and msg are valid; from the panel port
                         // also replied and keys
-  SELECTOR_EVT_LINK,    // link change: side and up are valid
-  SELECTOR_EVT_MODE, // central mode change (planned, master mode): up = central
+    SELECTOR_EVT_LINK,    // link change: side and up are valid
+    SELECTOR_EVT_MODE, // central mode change (planned, master mode): up = central
                      // is slave
-  SELECTOR_EVT_DROP  // panel port dropped a corrupt frame (only while drop
+    SELECTOR_EVT_DROP  // panel port dropped a corrupt frame (only while drop
                      // events are on): side and reason are valid
 } selector_evt_type_t;
 
 // Port to bridge event
 typedef struct {
-  selector_evt_type_t type;
-  selector_side_t side;
-  selector_dir_t dir;
-  bool up;
-  bool
-      replied; // SELECTOR_EVT_MSG from the panel port: the Prog replied to this
+    selector_evt_type_t type;
+    selector_side_t side;
+    selector_dir_t dir;
+    bool up;
+    bool
+        replied; // SELECTOR_EVT_MSG from the panel port: the Prog replied to this
                // frame. The bridge calls on_reply and then on_msg from this one
                // event, so the reply and its message are never separated
-  uint8_t keys; // replied: key mask the reply carried (what the central saw)
-  selector_msg_t msg;
-  selector_drop_reason_t reason; // SELECTOR_EVT_DROP
+    uint8_t keys; // replied: key mask the reply carried (what the central saw)
+    selector_msg_t msg;
+    selector_drop_reason_t reason; // SELECTOR_EVT_DROP
 } selector_evt_t;
 
 typedef struct {
-  uint32_t frames_ok;
-  uint32_t drops[SELECTOR_DROP_REASON_COUNT];
-  uint32_t queue_full;
-  uint32_t reply_timeouts; // host role only
-  uint32_t link_changes;
-  bool link_up;
+    uint32_t frames_ok;
+    uint32_t drops[SELECTOR_DROP_REASON_COUNT];
+    uint32_t queue_full;
+    uint32_t reply_timeouts; // host role only
+    uint32_t link_changes;
+    bool link_up;
 } selector_port_stats_t;
 
 typedef struct {
-  selector_role_t role;
-  uart_port_t uart;
-  int tx_pin;
-  int rx_pin;
-  uint32_t baud;
-  uint32_t partial_timeout_ms;
-  uint32_t link_timeout_ms;
-  uint32_t reply_delay_ms; // selector role (faces the central): delay between
+    selector_role_t role;
+    uart_port_t uart;
+    int tx_pin;
+    int rx_pin;
+    uint32_t baud;
+    uint32_t partial_timeout_ms;
+    uint32_t link_timeout_ms;
+    uint32_t reply_delay_ms; // selector role (faces the central): delay between
                            // the end of the central's frame and the start of
                            // the reply, 0 = at once
-  uint32_t poll_ms; // host role: key poll interval while the selector answers
-  uint32_t down_poll_ms; // host role: poll interval while the selector does not
+    uint32_t poll_ms; // host role: key poll interval while the selector answers
+    uint32_t down_poll_ms; // host role: poll interval while the selector does not
                          // answer
-  uint32_t refresh_ms; // host role: resend the screen after this long without a
+    uint32_t refresh_ms; // host role: resend the screen after this long without a
                        // change
-  uint32_t reply_timeout_ms; // host role: time allowed, after the end of the
+    uint32_t reply_timeout_ms; // host role: time allowed, after the end of the
                              // host frame, for the reply to complete
-  uint32_t screen_reply_timeout_ms; // host role: same, for a screen frame (the
+    uint32_t screen_reply_timeout_ms; // host role: same, for a screen frame (the
                                     // selector answers late while it redraws);
                                     // 0 = use reply_timeout_ms
-  QueueHandle_t to_bridge;   // selector_evt_t, written by the port
-  QueueHandle_t from_bridge; // selector_msg_t, read by the port
-  bool reply_gate_closed;    // selector role: start with the reply gate closed
+    QueueHandle_t to_bridge;   // selector_evt_t, written by the port
+    QueueHandle_t from_bridge; // selector_msg_t, read by the port
+    bool reply_gate_closed;    // selector role: start with the reply gate closed
                              // (default: open)
-  bool tx_invert; // invert the TX line in the UART peripheral (idle level low)
+    bool tx_invert; // invert the TX line in the UART peripheral (idle level low)
 } selector_port_cfg_t;
 
 typedef struct selector_port selector_port_t;

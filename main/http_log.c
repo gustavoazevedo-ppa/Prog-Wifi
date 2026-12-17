@@ -38,26 +38,34 @@ static bool s_async;
 
 static void note_status(int code)
 {
-    if (xTaskGetCurrentTaskHandle() == s_httpd_task)
-    {
+    if (xTaskGetCurrentTaskHandle() == s_httpd_task) {
         s_status = code;
     }
 }
 
 static int err_code_to_int(httpd_err_code_t c)
 {
-    switch (c)
-    {
-    case HTTPD_400_BAD_REQUEST: return 400;
-    case HTTPD_404_NOT_FOUND: return 404;
-    case HTTPD_405_METHOD_NOT_ALLOWED: return 405;
-    case HTTPD_408_REQ_TIMEOUT: return 408;
-    case HTTPD_411_LENGTH_REQUIRED: return 411;
-    case HTTPD_414_URI_TOO_LONG: return 414;
-    case HTTPD_431_REQ_HDR_FIELDS_TOO_LARGE: return 431;
-    case HTTPD_501_METHOD_NOT_IMPLEMENTED: return 501;
-    case HTTPD_505_VERSION_NOT_SUPPORTED: return 505;
-    default: return 500;
+    switch (c) {
+    case HTTPD_400_BAD_REQUEST:
+        return 400;
+    case HTTPD_404_NOT_FOUND:
+        return 404;
+    case HTTPD_405_METHOD_NOT_ALLOWED:
+        return 405;
+    case HTTPD_408_REQ_TIMEOUT:
+        return 408;
+    case HTTPD_411_LENGTH_REQUIRED:
+        return 411;
+    case HTTPD_414_URI_TOO_LONG:
+        return 414;
+    case HTTPD_431_REQ_HDR_FIELDS_TOO_LARGE:
+        return 431;
+    case HTTPD_501_METHOD_NOT_IMPLEMENTED:
+        return 501;
+    case HTTPD_505_VERSION_NOT_SUPPORTED:
+        return 505;
+    default:
+        return 500;
     }
 }
 
@@ -68,35 +76,25 @@ static void peer_str(httpd_req_t *req, char *out, size_t n)
     struct sockaddr_storage ss;
     socklen_t len = sizeof(ss);
     int fd = httpd_req_to_sockfd(req);
-    if (fd < 0 || getpeername(fd, (struct sockaddr *)&ss, &len) != 0)
-    {
+    if (fd < 0 || getpeername(fd, (struct sockaddr *)&ss, &len) != 0) {
         snprintf(out, n, "?");
         return;
     }
-    if (ss.ss_family == AF_INET)
-    {
+    if (ss.ss_family == AF_INET) {
         const struct sockaddr_in *a = (const struct sockaddr_in *)&ss;
-        if (inet_ntop(AF_INET, &a->sin_addr, out, (socklen_t)n) == NULL)
-        {
+        if (inet_ntop(AF_INET, &a->sin_addr, out, (socklen_t)n) == NULL) {
             snprintf(out, n, "?");
         }
-    }
-    else if (ss.ss_family == AF_INET6)
-    {
+    } else if (ss.ss_family == AF_INET6) {
         const struct sockaddr_in6 *a6 = (const struct sockaddr_in6 *)&ss;
         const uint8_t *b = (const uint8_t *)&a6->sin6_addr;
         static const uint8_t mapped_prefix[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF};
-        if (memcmp(b, mapped_prefix, sizeof(mapped_prefix)) == 0)
-        {
+        if (memcmp(b, mapped_prefix, sizeof(mapped_prefix)) == 0) {
             snprintf(out, n, "%u.%u.%u.%u", b[12], b[13], b[14], b[15]);
-        }
-        else if (inet_ntop(AF_INET6, &a6->sin6_addr, out, (socklen_t)n) == NULL)
-        {
+        } else if (inet_ntop(AF_INET6, &a6->sin6_addr, out, (socklen_t)n) == NULL) {
             snprintf(out, n, "?");
         }
-    }
-    else
-    {
+    } else {
         snprintf(out, n, "?");
     }
 }
@@ -118,8 +116,7 @@ static void log_line(httpd_req_t *req, int status, int64_t t0_us, int stack_free
 
     /* The URI comes from the client: keep the log line printable and bounded. */
     size_t i = 0;
-    for (; req->uri[i] != '\0' && i + 1 < sizeof(uri); i++)
-    {
+    for (; req->uri[i] != '\0' && i + 1 < sizeof(uri); i++) {
         unsigned char c = (unsigned char)req->uri[i];
         uri[i] = (c >= 0x20 && c <= 0x7E) ? (char)c : '?';
     }
@@ -132,27 +129,20 @@ static void log_line(httpd_req_t *req, int status, int64_t t0_us, int stack_free
     /* Integers only: formatting a double here would need much more stack. */
     char tail[64];
     int n = 0;
-    if (t0_us > 0)
-    {
+    if (t0_us > 0) {
         n += snprintf(tail + n, sizeof(tail) - n, " (%lld ms", (long long)((esp_timer_get_time() - t0_us) / 1000));
-    }
-    else
-    {
+    } else {
         n += snprintf(tail + n, sizeof(tail) - n, " (");
     }
-    if (stack_free >= 0)
-    {
+    if (stack_free >= 0) {
         n += snprintf(tail + n, sizeof(tail) - n, "%sstack_free_min=%d%s", t0_us > 0 ? ", " : "", stack_free,
                       stack_low ? " LOW" : "");
     }
     snprintf(tail + n, sizeof(tail) - n, ")");
 
-    if (t0_us > 0 || stack_free >= 0)
-    {
+    if (t0_us > 0 || stack_free >= 0) {
         ESP_LOG_LEVEL(level, TAG, "%s %s %s -> %d%s", ip, method ? method : "?", uri, status, tail);
-    }
-    else
-    {
+    } else {
         ESP_LOG_LEVEL(level, TAG, "%s %s %s -> %d", ip, method ? method : "?", uri, status);
     }
 }
@@ -171,10 +161,8 @@ static esp_err_t logged_handler(httpd_req_t *req)
     req->user_ctx = w->ctx; /* the handler sees its own context, not our index */
     esp_err_t err = w->fn(req);
 
-    if (!s_async)
-    {
-        if (err != ESP_OK && s_status < 400)
-        {
+    if (!s_async) {
+        if (err != ESP_OK && s_status < 400) {
             s_status = 500; /* handler failed before replying: the connection is closed */
         }
         log_line(req, s_status, t0, http_log_stack_free_min());
@@ -184,8 +172,7 @@ static esp_err_t logged_handler(httpd_req_t *req)
 
 esp_err_t http_log_register(httpd_handle_t server, const httpd_uri_t *uri)
 {
-    if (s_wrapped_n >= HTTP_LOG_MAX_URIS)
-    {
+    if (s_wrapped_n >= HTTP_LOG_MAX_URIS) {
         ESP_LOGE(TAG, "too many handlers, %s registered without logging", uri->uri);
         return httpd_register_uri_handler(server, uri);
     }
@@ -196,8 +183,7 @@ esp_err_t http_log_register(httpd_handle_t server, const httpd_uri_t *uri)
     wrapped.handler = logged_handler;
     wrapped.user_ctx = (void *)(uintptr_t)s_wrapped_n;
     esp_err_t err = httpd_register_uri_handler(server, &wrapped);
-    if (err == ESP_OK)
-    {
+    if (err == ESP_OK) {
         s_wrapped_n++;
     }
     return err;

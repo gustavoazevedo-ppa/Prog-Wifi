@@ -64,26 +64,20 @@ void selector_bridge_emit(selector_dir_t dir, const selector_msg_t *msg)
 {
     QueueHandle_t q;
 
-    if (dir == SELECTOR_DIR_DOWNSTREAM)
-    {
+    if (dir == SELECTOR_DIR_DOWNSTREAM) {
         if (msg->type != SELECTOR_MSG_SCREEN && msg->type != SELECTOR_MSG_BEEP &&
-            msg->type != SELECTOR_MSG_BACKLIGHT)
-        {
+            msg->type != SELECTOR_MSG_BACKLIGHT) {
             return;
         }
         q = s_selector_in;
-    }
-    else
-    {
-        if (msg->type != SELECTOR_MSG_KEYS)
-        {
+    } else {
+        if (msg->type != SELECTOR_MSG_KEYS) {
             return;
         }
         q = s_panel_in;
     }
 
-    if (q == NULL || xQueueSend(q, msg, 0) != pdTRUE)
-    {
+    if (q == NULL || xQueueSend(q, msg, 0) != pdTRUE) {
         s_queue_full++;
     }
 }
@@ -129,35 +123,29 @@ const selector_translator_t *selector_tr_identity(void)
 
 static void bridge_dispatch(const selector_evt_t *evt)
 {
-    switch (evt->type)
-    {
+    switch (evt->type) {
     case SELECTOR_EVT_MSG:
         // A frame the panel port replied to: the reply and its message are one step, so a
         // translator that ends on the reply sees the message right after, with nothing in between
-        if (evt->replied && s_tr->on_reply != NULL)
-        {
+        if (evt->replied && s_tr->on_reply != NULL) {
             s_tr->on_reply(s_tr->ctx, evt->keys);
         }
-        if (s_tr->on_msg != NULL)
-        {
+        if (s_tr->on_msg != NULL) {
             s_tr->on_msg(s_tr->ctx, evt->dir, &evt->msg);
         }
         break;
     case SELECTOR_EVT_LINK:
-        if (s_tr->on_link != NULL)
-        {
+        if (s_tr->on_link != NULL) {
             s_tr->on_link(s_tr->ctx, evt->side, evt->up);
         }
         break;
     case SELECTOR_EVT_MODE:
-        if (s_tr->on_mode != NULL)
-        {
+        if (s_tr->on_mode != NULL) {
             s_tr->on_mode(s_tr->ctx, evt->up);
         }
         break;
     case SELECTOR_EVT_DROP:
-        if (s_tr->on_drop != NULL)
-        {
+        if (s_tr->on_drop != NULL) {
             s_tr->on_drop(s_tr->ctx, evt->side, evt->reason);
         }
         break;
@@ -171,24 +159,19 @@ static void bridge_task(void *arg)
     selector_evt_t evt;
     uint32_t last_tick = selector_bridge_now_ms();
 
-    if (s_tr->on_tick != NULL)
-    {
+    if (s_tr->on_tick != NULL) {
         s_tr->on_tick(s_tr->ctx, last_tick); // lets the translator draw its first screen
     }
 
-    while (1)
-    {
-        if (xQueueReceive(s_bridge_in, &evt, pdMS_TO_TICKS(SELECTOR_BRIDGE_TICK_MS)) == pdTRUE)
-        {
+    while (1) {
+        if (xQueueReceive(s_bridge_in, &evt, pdMS_TO_TICKS(SELECTOR_BRIDGE_TICK_MS)) == pdTRUE) {
             bridge_dispatch(&evt);
         }
 
         uint32_t now = selector_bridge_now_ms();
-        if ((uint32_t)(now - last_tick) >= SELECTOR_BRIDGE_TICK_MS)
-        {
+        if ((uint32_t)(now - last_tick) >= SELECTOR_BRIDGE_TICK_MS) {
             last_tick = now;
-            if (s_tr->on_tick != NULL)
-            {
+            if (s_tr->on_tick != NULL) {
                 s_tr->on_tick(s_tr->ctx, now);
             }
         }
@@ -197,13 +180,11 @@ static void bridge_task(void *arg)
 
 bool selector_bridge_start(const selector_translator_t *translator)
 {
-    if (!selector_selftest())
-    {
+    if (!selector_selftest()) {
         ESP_LOGE(TAG, "Wire self-test failed");
         return false;
     }
-    if (!selector_macro_selftest())
-    {
+    if (!selector_macro_selftest()) {
         ESP_LOGE(TAG, "Macro self-test failed");
         return false;
     }
@@ -212,8 +193,7 @@ bool selector_bridge_start(const selector_translator_t *translator)
     s_bridge_in = xQueueCreate(BRIDGE_IN_DEPTH, sizeof(selector_evt_t));
     s_panel_in = xQueueCreate(PORT_IN_DEPTH, sizeof(selector_msg_t));
     s_selector_in = xQueueCreate(PORT_IN_DEPTH, sizeof(selector_msg_t));
-    if (s_bridge_in == NULL || s_panel_in == NULL || s_selector_in == NULL)
-    {
+    if (s_bridge_in == NULL || s_panel_in == NULL || s_selector_in == NULL) {
         ESP_LOGE(TAG, "Queue create failed");
         return false;
     }
@@ -257,14 +237,12 @@ bool selector_bridge_start(const selector_translator_t *translator)
 
     s_panel = selector_port_start(&panel_cfg);
     s_selector = selector_port_start(&selector_cfg);
-    if (s_panel == NULL || s_selector == NULL)
-    {
+    if (s_panel == NULL || s_selector == NULL) {
         ESP_LOGE(TAG, "Port start failed");
         return false;
     }
 
-    if (xTaskCreate(bridge_task, "sel_bridge", BRIDGE_TASK_STACK, NULL, BRIDGE_TASK_PRIO, NULL) != pdPASS)
-    {
+    if (xTaskCreate(bridge_task, "sel_bridge", BRIDGE_TASK_STACK, NULL, BRIDGE_TASK_PRIO, NULL) != pdPASS) {
         ESP_LOGE(TAG, "Bridge task create failed");
         return false;
     }
@@ -276,12 +254,10 @@ bool selector_bridge_start(const selector_translator_t *translator)
 void selector_bridge_get_stats(selector_bridge_stats_t *out)
 {
     memset(out, 0, sizeof(*out));
-    if (s_panel != NULL)
-    {
+    if (s_panel != NULL) {
         selector_port_get_stats(s_panel, &out->panel);
     }
-    if (s_selector != NULL)
-    {
+    if (s_selector != NULL) {
         selector_port_get_stats(s_selector, &out->selector);
     }
     out->bridge_queue_full = s_queue_full;

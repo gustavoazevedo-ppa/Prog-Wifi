@@ -32,8 +32,7 @@
 #define VER_LEN 24
 #define MSG_LEN 96
 
-typedef enum
-{
+typedef enum {
     OP_IDLE = 0,
     OP_CHECKING,
     OP_UPDATING,
@@ -69,10 +68,8 @@ static const char *s_job_url;
 static void copy_safe(char *dst, size_t dst_len, const char *src)
 {
     size_t n = 0;
-    for (; src != NULL && *src != '\0' && n + 1 < dst_len; src++)
-    {
-        if (isalnum((unsigned char)*src) || *src == '.' || *src == '-' || *src == '+' || *src == '_')
-        {
+    for (; src != NULL && *src != '\0' && n + 1 < dst_len; src++) {
+        if (isalnum((unsigned char)*src) || *src == '.' || *src == '-' || *src == '+' || *src == '_') {
             dst[n++] = *src;
         }
     }
@@ -84,8 +81,7 @@ static bool begin_op(admin_op_t op)
     bool ok;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     ok = (s_st.op == OP_IDLE);
-    if (ok)
-    {
+    if (ok) {
         s_st.op = op;
         s_st.progress = 0;
     }
@@ -125,13 +121,11 @@ static esp_err_t reply_unauthorized(httpd_req_t *req)
 /* Auth + CSRF header. Returns false after sending the error reply. */
 static bool guard_post(httpd_req_t *req)
 {
-    if (!preset_server_basic_auth_ok(req))
-    {
+    if (!preset_server_basic_auth_ok(req)) {
         reply_unauthorized(req);
         return false;
     }
-    if (httpd_req_get_hdr_value_len(req, "X-Admin") == 0)
-    {
+    if (httpd_req_get_hdr_value_len(req, "X-Admin") == 0) {
         ESP_LOGW(TAG, "POST %s rejected (403): missing X-Admin header", req->uri);
         reply(req, "403 Forbidden", false, "Missing X-Admin header");
         return false;
@@ -145,14 +139,12 @@ static bool guard_post(httpd_req_t *req)
  * always sees the other and a test run and an update can never start together. */
 static bool claim(httpd_req_t *req, admin_op_t op)
 {
-    if (!begin_op(op))
-    {
+    if (!begin_op(op)) {
         ESP_LOGW(TAG, "POST %s rejected (409): another admin operation is running", req->uri);
         reply(req, "409 Conflict", false, "Another admin operation is in progress");
         return false;
     }
-    if (preset_server_run_active())
-    {
+    if (preset_server_run_active()) {
         xSemaphoreTake(s_lock, portMAX_DELAY);
         s_st.op = OP_IDLE; /* give the slot back, nothing was done */
         xSemaphoreGive(s_lock);
@@ -166,8 +158,7 @@ static bool claim(httpd_req_t *req, admin_op_t op)
 bool admin_api_blocks_runs(void)
 {
     bool blocks;
-    if (s_lock == NULL)
-    {
+    if (s_lock == NULL) {
         return false;
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -181,8 +172,7 @@ static const char *manifest_url_from_query(httpd_req_t *req)
     char q[64];
     char v[16];
     if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK &&
-        httpd_query_key_value(q, "channel", v, sizeof(v)) == ESP_OK && strcmp(v, "beta") == 0)
-    {
+        httpd_query_key_value(q, "channel", v, sizeof(v)) == ESP_OK && strcmp(v, "beta") == 0) {
         return OTA_MANIFEST_URL_BETA;
     }
     return OTA_MANIFEST_URL;
@@ -198,24 +188,18 @@ static void job_task(void *arg)
     char remote_raw[VER_LEN] = "";
     esp_err_t err;
 
-    if (op == OP_CHECKING)
-    {
+    if (op == OP_CHECKING) {
         err = ota_check_update(s_job_url, remote_raw, sizeof(remote_raw));
-    }
-    else
-    {
+    } else {
         err = ota_apply_update(s_job_url, &s_st.progress, remote_raw, sizeof(remote_raw));
     }
     copy_safe(remote, sizeof(remote), remote_raw);
 
     xSemaphoreTake(s_lock, portMAX_DELAY);
     strlcpy(s_st.remote, remote, sizeof(s_st.remote));
-    if (op == OP_CHECKING)
-    {
+    if (op == OP_CHECKING) {
         s_st.update_available = (err == ESP_OK);
-    }
-    else if (err == ESP_OK)
-    {
+    } else if (err == ESP_OK) {
         s_st.staged = true;
         s_st.update_available = false;
         strlcpy(s_st.staged_ver, remote, sizeof(s_st.staged_ver));
@@ -223,17 +207,12 @@ static void job_task(void *arg)
     xSemaphoreGive(s_lock);
 
     const char *name = (op == OP_CHECKING) ? "check" : "update";
-    if (err == ESP_OK)
-    {
+    if (err == ESP_OK) {
         end_op(name, true, (op == OP_CHECKING) ? "Update available: %s" : "Update %s installed. Reboot to apply.",
                remote);
-    }
-    else if (err == ESP_ERR_NOT_FOUND)
-    {
+    } else if (err == ESP_ERR_NOT_FOUND) {
         end_op(name, true, "Already up to date (remote %s)", remote);
-    }
-    else
-    {
+    } else {
         end_op(name, false, "Failed: %s", esp_err_to_name(err));
     }
     ESP_LOGI(TAG, "%s finished: %s", name, esp_err_to_name(err));
@@ -246,12 +225,10 @@ static void deferred_task(void *arg)
     const admin_op_t op = s_job_op;
     vTaskDelay(pdMS_TO_TICKS(ADMIN_DEFER_MS));
 
-    if (op == OP_FORMATTING)
-    {
+    if (op == OP_FORMATTING) {
         ESP_LOGW(TAG, "Erasing NVS");
         esp_err_t err = ota_format_nvs();
-        if (err != ESP_OK)
-        {
+        if (err != ESP_OK) {
             end_op("format", false, "NVS erase failed: %s", esp_err_to_name(err));
             vTaskDelete(NULL);
             return;
@@ -265,14 +242,12 @@ static void deferred_task(void *arg)
 
 static esp_err_t start_job(httpd_req_t *req, admin_op_t op)
 {
-    if (!guard_post(req) || !claim(req, op))
-    {
+    if (!guard_post(req) || !claim(req, op)) {
         return ESP_OK;
     }
     s_job_op = op;
     s_job_url = manifest_url_from_query(req);
-    if (xTaskCreate(job_task, "admin_job", ADMIN_JOB_STACK, NULL, 5, NULL) != pdPASS)
-    {
+    if (xTaskCreate(job_task, "admin_job", ADMIN_JOB_STACK, NULL, 5, NULL) != pdPASS) {
         end_op((op == OP_CHECKING) ? "check" : "update", false, "%s", "Not enough memory to start");
         return reply(req, "500 Internal Server Error", false, "Not enough memory to start the job");
     }
@@ -293,8 +268,7 @@ static esp_err_t apply_handler(httpd_req_t *req)
 static esp_err_t start_deferred(httpd_req_t *req, admin_op_t op, const char *msg)
 {
     s_job_op = op;
-    if (xTaskCreate(deferred_task, "admin_defer", 4096, NULL, 5, NULL) != pdPASS)
-    {
+    if (xTaskCreate(deferred_task, "admin_defer", 4096, NULL, 5, NULL) != pdPASS) {
         end_op("reboot", false, "%s", "Not enough memory to start");
         return reply(req, "500 Internal Server Error", false, "Not enough memory");
     }
@@ -304,19 +278,16 @@ static esp_err_t start_deferred(httpd_req_t *req, admin_op_t op, const char *msg
 
 static esp_err_t format_handler(httpd_req_t *req)
 {
-    if (!guard_post(req))
-    {
+    if (!guard_post(req)) {
         return ESP_OK;
     }
     char q[64];
     char v[8];
     if (httpd_req_get_url_query_str(req, q, sizeof(q)) != ESP_OK ||
-        httpd_query_key_value(q, "confirm", v, sizeof(v)) != ESP_OK || strcmp(v, "yes") != 0)
-    {
+        httpd_query_key_value(q, "confirm", v, sizeof(v)) != ESP_OK || strcmp(v, "yes") != 0) {
         return reply(req, "400 Bad Request", false, "Add ?confirm=yes to erase the settings");
     }
-    if (!claim(req, OP_FORMATTING))
-    {
+    if (!claim(req, OP_FORMATTING)) {
         return ESP_OK;
     }
     return start_deferred(req, OP_FORMATTING, "Erasing settings and restarting");
@@ -324,8 +295,7 @@ static esp_err_t format_handler(httpd_req_t *req)
 
 static esp_err_t reboot_handler(httpd_req_t *req)
 {
-    if (!guard_post(req) || !claim(req, OP_REBOOTING))
-    {
+    if (!guard_post(req) || !claim(req, OP_REBOOTING)) {
         return ESP_OK;
     }
     return start_deferred(req, OP_REBOOTING, "Restarting");
@@ -333,8 +303,7 @@ static esp_err_t reboot_handler(httpd_req_t *req)
 
 static esp_err_t status_handler(httpd_req_t *req)
 {
-    if (!preset_server_basic_auth_ok(req))
-    {
+    if (!preset_server_basic_auth_ok(req)) {
         return reply_unauthorized(req);
     }
 
@@ -365,47 +334,48 @@ static esp_err_t status_handler(httpd_req_t *req)
 
 static const char *level_str(preset_level_t l)
 {
-    switch (l)
-    {
-    case PRESET_LVL_CUSTOMER: return "customer";
-    case PRESET_LVL_STATE: return "state";
-    case PRESET_LVL_DEFAULT: return "default";
-    case PRESET_LVL_NONE: return "none";
-    default: return NULL;
+    switch (l) {
+    case PRESET_LVL_CUSTOMER:
+        return "customer";
+    case PRESET_LVL_STATE:
+        return "state";
+    case PRESET_LVL_DEFAULT:
+        return "default";
+    case PRESET_LVL_NONE:
+        return "none";
+    default:
+        return NULL;
     }
 }
 
 static const char *result_str(preset_hist_result_t r)
 {
-    switch (r)
-    {
-    case PRESET_HRES_OK: return "ok";
-    case PRESET_HRES_ERROR: return "error";
-    case PRESET_HRES_REJECTED: return "rejected";
-    default: return "running";
+    switch (r) {
+    case PRESET_HRES_OK:
+        return "ok";
+    case PRESET_HRES_ERROR:
+        return "error";
+    case PRESET_HRES_REJECTED:
+        return "rejected";
+    default:
+        return "running";
     }
 }
 
 static void add_str_or_null(cJSON *o, const char *key, const char *s)
 {
-    if (s != NULL && s[0] != '\0')
-    {
+    if (s != NULL && s[0] != '\0') {
         cJSON_AddStringToObject(o, key, s);
-    }
-    else
-    {
+    } else {
         cJSON_AddNullToObject(o, key);
     }
 }
 
 static void add_num_or_null(cJSON *o, const char *key, double v, bool present)
 {
-    if (present)
-    {
+    if (present) {
         cJSON_AddNumberToObject(o, key, v);
-    }
-    else
-    {
+    } else {
         cJSON_AddNullToObject(o, key);
     }
 }
@@ -418,8 +388,7 @@ static void crc_hex(char out[9], uint32_t crc)
 static void to_hex(char *out, const uint8_t *in, size_t n)
 {
     static const char digits[] = "0123456789ABCDEF";
-    for (size_t i = 0; i < n; i++)
-    {
+    for (size_t i = 0; i < n; i++) {
         out[2 * i] = digits[in[i] >> 4];
         out[2 * i + 1] = digits[in[i] & 0x0F];
     }
@@ -437,34 +406,29 @@ static esp_err_t send_json_owned(httpd_req_t *req, char *json)
 
 static esp_err_t history_handler(httpd_req_t *req)
 {
-    if (!preset_server_basic_auth_ok(req))
-    {
+    if (!preset_server_basic_auth_ok(req)) {
         return reply_unauthorized(req);
     }
 
     preset_history_entry_t *list = malloc(PRESET_HISTORY_LEN * sizeof(*list));
-    if (list == NULL)
-    {
+    if (list == NULL) {
         return reply(req, "500 Internal Server Error", false, "Not enough memory");
     }
     size_t n = preset_server_history_snapshot(list, PRESET_HISTORY_LEN);
 
     cJSON *root = cJSON_CreateObject();
     cJSON *arr = (root != NULL) ? cJSON_AddArrayToObject(root, "entries") : NULL;
-    if (arr == NULL)
-    {
+    if (arr == NULL) {
         cJSON_Delete(root);
         free(list);
         return reply(req, "500 Internal Server Error", false, "Not enough memory");
     }
     cJSON_AddNumberToObject(root, "now_s", (double)(esp_timer_get_time() / 1000000LL));
 
-    for (size_t i = 0; i < n; i++)
-    {
+    for (size_t i = 0; i < n; i++) {
         const preset_history_entry_t *e = &list[i];
         cJSON *o = cJSON_CreateObject();
-        if (o == NULL)
-        {
+        if (o == NULL) {
             break;
         }
         cJSON_AddItemToArray(arr, o);
@@ -487,8 +451,7 @@ static esp_err_t history_handler(httpd_req_t *req)
 
     char *json = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
-    if (json == NULL)
-    {
+    if (json == NULL) {
         return reply(req, "500 Internal Server Error", false, "Not enough memory");
     }
     return send_json_owned(req, json);
@@ -498,8 +461,7 @@ static esp_err_t history_handler(httpd_req_t *req)
  * GET /admin/preset?format=text  just the hex string, for curl / Postman */
 static esp_err_t preset_handler(httpd_req_t *req)
 {
-    if (!preset_server_basic_auth_ok(req))
-    {
+    if (!preset_server_basic_auth_ok(req)) {
         return reply_unauthorized(req);
     }
 
@@ -507,15 +469,13 @@ static esp_err_t preset_handler(httpd_req_t *req)
     char q[32];
     char v[8];
     if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK &&
-        httpd_query_key_value(q, "format", v, sizeof(v)) == ESP_OK && strcmp(v, "text") == 0)
-    {
+        httpd_query_key_value(q, "format", v, sizeof(v)) == ESP_OK && strcmp(v, "text") == 0) {
         text = true;
     }
 
     uint8_t *bin = malloc(PRESET_BIN_MAX);
     preset_info_t *info = malloc(sizeof(*info));
-    if (bin == NULL || info == NULL)
-    {
+    if (bin == NULL || info == NULL) {
         free(bin);
         free(info);
         return reply(req, "500 Internal Server Error", false, "Not enough memory");
@@ -525,43 +485,31 @@ static esp_err_t preset_handler(httpd_req_t *req)
     const long now_s = (long)(esp_timer_get_time() / 1000000LL);
     esp_err_t err;
 
-    if (!ok)
-    {
-        if (text)
-        {
+    if (!ok) {
+        if (text) {
             err = reply(req, "404 Not Found", false, "No preset downloaded since boot");
-        }
-        else
-        {
+        } else {
             char buf[48];
             snprintf(buf, sizeof(buf), "{\"available\":false,\"now_s\":%ld}", now_s);
             httpd_resp_set_type(req, "application/json");
             httpd_resp_set_hdr(req, "Cache-Control", "no-store");
             err = httpd_resp_send(req, buf, HTTPD_RESP_USE_STRLEN);
         }
-    }
-    else if (text)
-    {
+    } else if (text) {
         char *hex = malloc(2 * len + 1);
-        if (hex == NULL)
-        {
+        if (hex == NULL) {
             err = reply(req, "500 Internal Server Error", false, "Not enough memory");
-        }
-        else
-        {
+        } else {
             to_hex(hex, bin, len);
             httpd_resp_set_type(req, "text/plain");
             httpd_resp_set_hdr(req, "Cache-Control", "no-store");
             err = httpd_resp_send(req, hex, HTTPD_RESP_USE_STRLEN);
             free(hex);
         }
-    }
-    else
-    {
+    } else {
         cJSON *meta = cJSON_CreateObject();
         char *mj = NULL;
-        if (meta != NULL)
-        {
+        if (meta != NULL) {
             char crc[9];
             crc_hex(crc, info->crc32);
             cJSON_AddBoolToObject(meta, "available", true);
@@ -580,12 +528,9 @@ static esp_err_t preset_handler(httpd_req_t *req)
          * (up to 4 KB) hex string is built once and not copied through cJSON. */
         size_t mlen = (mj != NULL) ? strlen(mj) : 0;
         char *out = (mlen > 1) ? malloc(mlen + 10 + 2 * len + 3) : NULL;
-        if (out == NULL)
-        {
+        if (out == NULL) {
             err = reply(req, "500 Internal Server Error", false, "Not enough memory");
-        }
-        else
-        {
+        } else {
             memcpy(out, mj, mlen - 1);
             size_t pos = mlen - 1;
             pos += (size_t)sprintf(out + pos, ",\"hex\":\"");
@@ -608,34 +553,27 @@ static esp_err_t preset_handler(httpd_req_t *req)
  * is in use. Needs basic auth and the X-Admin header. */
 static esp_err_t upload_handler(httpd_req_t *req)
 {
-    if (!guard_post(req))
-    {
+    if (!guard_post(req)) {
         return ESP_OK;
     }
     size_t total = req->content_len;
-    if (total == 0)
-    {
+    if (total == 0) {
         return reply(req, "400 Bad Request", false, "Empty file");
     }
-    if (total > PRESET_MAX_HEX_CHARS)
-    {
+    if (total > PRESET_MAX_HEX_CHARS) {
         return reply(req, "413 Payload Too Large", false, "File too large (max 6144 bytes)");
     }
     char *body = malloc(PRESET_MAX_HEX_CHARS + 1);
-    if (body == NULL)
-    {
+    if (body == NULL) {
         return reply(req, "500 Internal Server Error", false, "Not enough memory");
     }
     size_t got = 0;
-    while (got < total)
-    {
+    while (got < total) {
         int n = httpd_req_recv(req, body + got, total - got);
-        if (n == HTTPD_SOCK_ERR_TIMEOUT)
-        {
+        if (n == HTTPD_SOCK_ERR_TIMEOUT) {
             continue;
         }
-        if (n <= 0)
-        {
+        if (n <= 0) {
             free(body);
             ESP_LOGW(TAG, "preset upload: receive failed after %u of %u bytes", (unsigned)got, (unsigned)total);
             return reply(req, "400 Bad Request", false, "Upload interrupted");
@@ -647,10 +585,8 @@ static esp_err_t upload_handler(httpd_req_t *req)
     uint32_t crc = 0;
     preset_upload_result_t r = preset_server_upload(body, total, &is_macro, &nbytes, &crc);
     free(body);
-    switch (r)
-    {
-    case PRESET_UPLOAD_OK:
-    {
+    switch (r) {
+    case PRESET_UPLOAD_OK: {
         char crchex[9];
         char buf[160];
         crc_hex(crchex, crc);
@@ -683,8 +619,7 @@ static uint32_t net_host_order(uint32_t lwip_addr)
 /* Adds "name": "a.b.c.d", or null when the address is 0. */
 static void net_add_ip(cJSON *obj, const char *name, uint32_t ip)
 {
-    if (ip == 0)
-    {
+    if (ip == 0) {
         cJSON_AddNullToObject(obj, name);
         return;
     }
@@ -707,8 +642,7 @@ static void net_add_cfg(cJSON *obj, const eth_netcfg_t *c)
  * Needs basic auth. */
 static esp_err_t network_get_handler(httpd_req_t *req)
 {
-    if (!preset_server_basic_auth_ok(req))
-    {
+    if (!preset_server_basic_auth_ok(req)) {
         return reply_unauthorized(req);
     }
     eth_netcfg_t saved;
@@ -716,44 +650,37 @@ static esp_err_t network_get_handler(httpd_req_t *req)
 
     eth_netcfg_t cur = {.mode = saved.mode};
     esp_netif_t *netif = ethernet_get_netif();
-    if (netif != NULL)
-    {
+    if (netif != NULL) {
         esp_netif_ip_info_t info;
-        if (esp_netif_get_ip_info(netif, &info) == ESP_OK)
-        {
+        if (esp_netif_get_ip_info(netif, &info) == ESP_OK) {
             cur.ip = net_host_order(info.ip.addr);
             cur.mask = net_host_order(info.netmask.addr);
             cur.gw = net_host_order(info.gw.addr);
         }
         esp_netif_dns_info_t dns;
-        if (esp_netif_get_dns_info(netif, ESP_NETIF_DNS_MAIN, &dns) == ESP_OK && dns.ip.type == ESP_IPADDR_TYPE_V4)
-        {
+        if (esp_netif_get_dns_info(netif, ESP_NETIF_DNS_MAIN, &dns) == ESP_OK && dns.ip.type == ESP_IPADDR_TYPE_V4) {
             cur.dns1 = net_host_order(dns.ip.u_addr.ip4.addr);
         }
-        if (esp_netif_get_dns_info(netif, ESP_NETIF_DNS_BACKUP, &dns) == ESP_OK && dns.ip.type == ESP_IPADDR_TYPE_V4)
-        {
+        if (esp_netif_get_dns_info(netif, ESP_NETIF_DNS_BACKUP, &dns) == ESP_OK && dns.ip.type == ESP_IPADDR_TYPE_V4) {
             cur.dns2 = net_host_order(dns.ip.u_addr.ip4.addr);
         }
     }
 
     cJSON *root = cJSON_CreateObject();
-    if (root == NULL)
-    {
+    if (root == NULL) {
         return reply(req, "500 Internal Server Error", false, "Not enough memory");
     }
     net_add_cfg(root, &cur);
     cJSON_AddStringToObject(root, "tag", eth_netcfg_tag_text(ethernet_get_tag()));
     cJSON *sv = cJSON_AddObjectToObject(root, "saved");
-    if (sv != NULL)
-    {
+    if (sv != NULL) {
         net_add_cfg(sv, &saved);
     }
     cJSON_AddBoolToObject(root, "link", ethernet_get_link(NULL, NULL));
     cJSON_AddBoolToObject(root, "enabled", ethernet_is_enabled());
     char *json = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
-    if (json == NULL)
-    {
+    if (json == NULL) {
         return reply(req, "500 Internal Server Error", false, "Not enough memory");
     }
     return send_json_owned(req, json);
@@ -764,16 +691,13 @@ static bool net_field_ip(const cJSON *root, const char *name, uint32_t *out)
 {
     const cJSON *f = cJSON_GetObjectItemCaseSensitive(root, name);
     *out = 0;
-    if (f == NULL || cJSON_IsNull(f))
-    {
+    if (f == NULL || cJSON_IsNull(f)) {
         return true;
     }
-    if (!cJSON_IsString(f) || f->valuestring == NULL)
-    {
+    if (!cJSON_IsString(f) || f->valuestring == NULL) {
         return false;
     }
-    if (f->valuestring[0] == '\0')
-    {
+    if (f->valuestring[0] == '\0') {
         return true;
     }
     return eth_netcfg_parse(f->valuestring, out);
@@ -784,40 +708,30 @@ static bool net_field_mask(const cJSON *root, uint32_t *out)
 {
     const cJSON *f = cJSON_GetObjectItemCaseSensitive(root, "mask");
     *out = 0;
-    if (f == NULL || cJSON_IsNull(f))
-    {
+    if (f == NULL || cJSON_IsNull(f)) {
         return true;
     }
     int prefix = -1;
-    if (cJSON_IsNumber(f))
-    {
+    if (cJSON_IsNumber(f)) {
         prefix = (f->valuedouble >= 0 && f->valuedouble <= 32) ? (int)f->valuedouble : -2;
-    }
-    else if (cJSON_IsString(f) && f->valuestring != NULL)
-    {
+    } else if (cJSON_IsString(f) && f->valuestring != NULL) {
         const char *s = f->valuestring;
-        if (s[0] == '\0')
-        {
+        if (s[0] == '\0') {
             return true;
         }
-        if (strchr(s, '.') != NULL)
-        {
+        if (strchr(s, '.') != NULL) {
             return eth_netcfg_parse(s, out);
         }
-        if (s[0] == '/')
-        {
+        if (s[0] == '/') {
             s++;
         }
         char *end = NULL;
         long v = strtol(s, &end, 10);
         prefix = (*s != '\0' && end != NULL && *end == '\0' && v >= 0 && v <= 32) ? (int)v : -2;
-    }
-    else
-    {
+    } else {
         return false;
     }
-    if (prefix < 0)
-    {
+    if (prefix < 0) {
         return false;
     }
     *out = eth_netcfg_mask_from_prefix(prefix);
@@ -841,41 +755,33 @@ static esp_err_t network_reply_err(httpd_req_t *req, const char *status, eth_net
  * reboot; 503 when Ethernet is disabled. Needs basic auth and the X-Admin header. */
 static esp_err_t network_post_handler(httpd_req_t *req)
 {
-    if (!guard_post(req))
-    {
+    if (!guard_post(req)) {
         return ESP_OK;
     }
     bool run = preset_server_run_active();
-    if (run || admin_api_blocks_runs())
-    {
+    if (run || admin_api_blocks_runs()) {
         ESP_LOGW(TAG, "POST %s rejected (409): test run or admin operation in progress", req->uri);
         return reply(req, "409 Conflict", false,
                      run ? "Test run in progress" : "Another admin operation is in progress");
     }
-    if (!ethernet_is_enabled())
-    {
+    if (!ethernet_is_enabled()) {
         return reply(req, "503 Service Unavailable", false, "Ethernet is disabled in this firmware");
     }
     size_t total = req->content_len;
-    if (total == 0)
-    {
+    if (total == 0) {
         return reply(req, "400 Bad Request", false, "Empty body");
     }
-    if (total > NET_BODY_MAX)
-    {
+    if (total > NET_BODY_MAX) {
         return reply(req, "413 Payload Too Large", false, "Body too large (max 512 bytes)");
     }
     char body[NET_BODY_MAX + 1];
     size_t got = 0;
-    while (got < total)
-    {
+    while (got < total) {
         int n = httpd_req_recv(req, body + got, total - got);
-        if (n == HTTPD_SOCK_ERR_TIMEOUT)
-        {
+        if (n == HTTPD_SOCK_ERR_TIMEOUT) {
             continue;
         }
-        if (n <= 0)
-        {
+        if (n <= 0) {
             return reply(req, "400 Bad Request", false, "Request interrupted");
         }
         got += (size_t)n;
@@ -883,8 +789,7 @@ static esp_err_t network_post_handler(httpd_req_t *req)
     body[got] = '\0';
 
     cJSON *root = cJSON_Parse(body);
-    if (root == NULL || !cJSON_IsObject(root))
-    {
+    if (root == NULL || !cJSON_IsObject(root)) {
         cJSON_Delete(root);
         return reply(req, "400 Bad Request", false, "Body is not a JSON object");
     }
@@ -892,47 +797,31 @@ static esp_err_t network_post_handler(httpd_req_t *req)
     eth_netcfg_t cfg = {0};
     eth_netcfg_err_t bad = ETH_NETCFG_OK;
     const cJSON *m = cJSON_GetObjectItemCaseSensitive(root, "mode");
-    if (cJSON_IsString(m) && m->valuestring != NULL && strcasecmp(m->valuestring, "dhcp") == 0)
-    {
+    if (cJSON_IsString(m) && m->valuestring != NULL && strcasecmp(m->valuestring, "dhcp") == 0) {
         cfg.mode = ETH_NETCFG_DHCP;
-    }
-    else if (cJSON_IsString(m) && m->valuestring != NULL && strcasecmp(m->valuestring, "static") == 0)
-    {
+    } else if (cJSON_IsString(m) && m->valuestring != NULL && strcasecmp(m->valuestring, "static") == 0) {
         cfg.mode = ETH_NETCFG_STATIC;
-        if (!net_field_ip(root, "ip", &cfg.ip))
-        {
+        if (!net_field_ip(root, "ip", &cfg.ip)) {
             bad = ETH_NETCFG_ERR_BAD_IP;
-        }
-        else if (!net_field_mask(root, &cfg.mask))
-        {
+        } else if (!net_field_mask(root, &cfg.mask)) {
             bad = ETH_NETCFG_ERR_BAD_MASK;
-        }
-        else if (!net_field_ip(root, "gw", &cfg.gw))
-        {
+        } else if (!net_field_ip(root, "gw", &cfg.gw)) {
             bad = ETH_NETCFG_ERR_BAD_GW;
-        }
-        else if (!net_field_ip(root, "dns1", &cfg.dns1))
-        {
+        } else if (!net_field_ip(root, "dns1", &cfg.dns1)) {
             bad = ETH_NETCFG_ERR_BAD_DNS1;
-        }
-        else if (!net_field_ip(root, "dns2", &cfg.dns2))
-        {
+        } else if (!net_field_ip(root, "dns2", &cfg.dns2)) {
             bad = ETH_NETCFG_ERR_BAD_DNS2;
         }
-    }
-    else
-    {
+    } else {
         bad = ETH_NETCFG_ERR_BAD_MODE;
     }
     cJSON_Delete(root);
-    if (bad != ETH_NETCFG_OK)
-    {
+    if (bad != ETH_NETCFG_OK) {
         return network_reply_err(req, "400 Bad Request", bad);
     }
 
     eth_netcfg_err_t err = ETH_NETCFG_OK;
-    switch (ethernet_set_config(&cfg, 800, &err))
-    {
+    switch (ethernet_set_config(&cfg, 800, &err)) {
     case ETH_SET_OK:
         break;
     case ETH_SET_INVALID:
@@ -944,8 +833,8 @@ static esp_err_t network_post_handler(httpd_req_t *req)
     }
 
     const char *msg = cfg.mode == ETH_NETCFG_STATIC
-                          ? "Saved. The address changes in about a second: reopen this page at the new address"
-                          : "Saved. Switching to DHCP in about a second: the address will change";
+        ? "Saved. The address changes in about a second: reopen this page at the new address"
+        : "Saved. Switching to DHCP in about a second: the address will change";
     const char *warn = ethernet_overlaps_wifi(&cfg) ? ",\"warning\":\"Same subnet as the Wi-Fi interface\"" : "";
     char buf[320];
     snprintf(buf, sizeof(buf), "{\"ok\":true,\"message\":\"%s\"%s}", msg, warn);
@@ -960,8 +849,7 @@ static esp_err_t network_post_handler(httpd_req_t *req)
 void admin_api_register(httpd_handle_t server)
 {
     s_lock = xSemaphoreCreateMutex();
-    if (s_lock == NULL)
-    {
+    if (s_lock == NULL) {
         ESP_LOGE(TAG, "mutex creation failed: admin API disabled");
         return;
     }
@@ -978,10 +866,8 @@ void admin_api_register(httpd_handle_t server)
         {.uri = "/admin/format", .method = HTTP_POST, .handler = format_handler},
         {.uri = "/admin/reboot", .method = HTTP_POST, .handler = reboot_handler},
     };
-    for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++)
-    {
-        if (http_log_register(server, &uris[i]) != ESP_OK)
-        {
+    for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {
+        if (http_log_register(server, &uris[i]) != ESP_OK) {
             ESP_LOGE(TAG, "failed to register %s", uris[i].uri);
         }
     }
