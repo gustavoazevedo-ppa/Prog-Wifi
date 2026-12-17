@@ -207,7 +207,8 @@ Data0 (consistent between code, header and document):
 | 4 | Key `+` level (Nivel) |
 | 3 | Key `+` pulse low |
 | 2 | Key `+` pulse high |
-| 1:0 | unused |
+| 1 | center `OK` key pulse low (5-key selector only, see below) |
+| 0 | center `OK` key pulse high (5-key selector only, see below) |
 
 Data1 — **confirmed on a real selector** (by the project owner): the header struct
 (`UART_KEY_Type`) is right and the Word document has the two names swapped.
@@ -216,7 +217,8 @@ Data1 — **confirmed on a real selector** (by the project owner): the header st
 |---|---|---|
 | 7 (level), 6, 5 | `LEFT` (formerly `OK`) | `OK`, or `<-` (left arrow) on some selectors |
 | 4 (level), 3, 2 | `RIGHT` (formerly `SEL`) | `SEL`, or `->` (right arrow) on some selectors |
-| 1:0 | unused | |
+| 1 | constant 1 in every frame seen, meaning unknown | |
+| 0 | center `OK` key level (5-key selector only, see below) | |
 
 This agrees with the alarm code, which calls Data1 bit 7 "left" and bit 4 "right": in its
 menus left is "yes / confirm / previous" and right is "no / next". So the same two physical
@@ -224,6 +226,38 @@ keys are called OK / SEL or left / right depending on the selector variant. The 
 uses the names `LEFT` and `RIGHT` (formerly `OK` and `SEL`), and its menu navigates with `RIGHT` (next) and `LEFT` (previous).
 
 Only the **level** bits are used by the alarm code.
+
+**Fifth key (center `OK`), modified selector** (**[inferred]** from tap logs of the ESP32 bridge on
+a selector with a center key; not confirmed against the selector firmware). The center key reuses
+the low bits that the 4-key layout lists as unused, with the same (level, pulse low, pulse high)
+scheme as the other keys, split over both bytes:
+
+| Signal | Position | Pressed | Released after an edge |
+|---|---|---|---|
+| level | Data1 bit 0 | 0 | 1 |
+| pulse low | Data0 bit 1 | 1 | 0 |
+| pulse high | Data0 bit 0 | 0 | 1 |
+
+Data1 bit 1 was 1 in every frame seen. Replies observed (`Data0 Data1`, with the other four keys
+released; all four keys use the same bits as in the tables above):
+
+| State | Data0 | Data1 | Reply checksum (`'?'` / `'S'`) |
+|---|---|---|---|
+| No key | `B5` | `B7` | `B5` / `D9` |
+| `OK` | `B6` | `B6` | `B7` / `DB` |
+| `OK` + LEFT | `B6` | `56` | `57` / `3B` |
+| `OK` + RIGHT | `B6` | `AA` | `AB` / `C7` |
+| `OK` + PLUS | `AA` | `B6` | `AB` / `C7` |
+| `OK` + MINUS | `56` | `B6` | `57` / `3B` |
+
+- The `OK` bits are independent of the other four keys: with `OK` held, each of LEFT, RIGHT, PLUS
+  and MINUS produced exactly the bytes expected from the tables above plus the `OK` bits, and the
+  menu behaved as without `OK`. The ESP32 menu ignores `OK`.
+- On this selector the idle frame is `B5 B7`, not `B4 B4`, because of the `OK` bits.
+- The name `OK` of the center key is not the old `OK` name of the `LEFT` key (formerly `OK`, see
+  above). On this selector the left key is `LEFT`.
+- Not seen yet: the "no edge seen since power-up" state of `OK` (by analogy level 1, pulse low 0,
+  pulse high 0), and `OK` with two other keys at once.
 
 **Pulse bits, as observed on a real selector** (tap log of the ESP32 bridge with keys pressed
 and released at random; **[inferred]** from that log, not from the selector firmware). For each
