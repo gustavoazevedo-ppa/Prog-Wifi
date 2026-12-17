@@ -4,3 +4,6 @@
 
 # style: Reformat main/ and tests/ to K&R with clang-format
 d3502ac9723a4759fd7212059c118150623ad6e2
+
+# style: Join statements wrapped by the old 80-column format
+e9869e2b992075aefb876e5f9e02b346dfaefbe8
