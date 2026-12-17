@@ -14,13 +14,15 @@
 
 /* Rows of set 10 (Full Range). */
 static const jiga_tf_step_t s_set10[] = {
-    {CMD_FWR, true, JIGA_GUARD_START},
-    {CMD_FWR | CMD_HIGHSP, true, JIGA_GUARD_STOP},
-    {CMD_STOP, false, JIGA_GUARD_NONE},
-    {CMD_REV, true, JIGA_GUARD_RETURN},
-    {CMD_REV | CMD_HIGHSP, true, JIGA_GUARD_END},
-    {CMD_REV, true, JIGA_GUARD_NONE},
-    {CMD_STOP, false, JIGA_GUARD_NONE},
+    // clang-format off
+    { CMD_FWR,                true,  JIGA_GUARD_START  },
+    { CMD_FWR | CMD_HIGHSP,   true,  JIGA_GUARD_STOP   },
+    { CMD_STOP,               false, JIGA_GUARD_NONE   },
+    { CMD_REV,                true,  JIGA_GUARD_RETURN },
+    { CMD_REV | CMD_HIGHSP,   true,  JIGA_GUARD_END    },
+    { CMD_REV,                true,  JIGA_GUARD_NONE   },
+    { CMD_STOP,               false, JIGA_GUARD_NONE   },
+    // clang-format on
 };
 
 /*
@@ -34,13 +36,15 @@ static const jiga_tf_step_t s_set10[] = {
  * banner path applies. Bench unverified. Facility and Facility Axis use it with id 'L' (J13).
  */
 static const jiga_tf_step_t s_set20[] = {
-    {CMD_FWR, true, JIGA_GUARD_START},
-    {CMD_FWR | CMD_REV, true, JIGA_GUARD_STOP},
-    {CMD_STOP, false, JIGA_GUARD_NONE},
-    {CMD_HIGHSP, true, JIGA_GUARD_RETURN},
-    {CMD_HIGHSP | CMD_REV, true, JIGA_GUARD_END},
-    {CMD_STOP, false, JIGA_GUARD_NONE},
-    {CMD_STOP, false, JIGA_GUARD_NONE},
+    // clang-format off
+    { CMD_FWR,                true,  JIGA_GUARD_START  },
+    { CMD_FWR | CMD_REV,      true,  JIGA_GUARD_STOP   },
+    { CMD_STOP,               false, JIGA_GUARD_NONE   },
+    { CMD_HIGHSP,             true,  JIGA_GUARD_RETURN },
+    { CMD_HIGHSP | CMD_REV,   true,  JIGA_GUARD_END    },
+    { CMD_STOP,               false, JIGA_GUARD_NONE   },
+    { CMD_STOP,               false, JIGA_GUARD_NONE   },
+    // clang-format on
 };
 
 static const jiga_triflex_def_t s_full_range_def = {
@@ -76,9 +80,11 @@ typedef struct
 } test_row_t;
 
 static const test_row_t s_tests[] = {
-    {JIGA_TEST_FULL_RANGE, &s_full_range_def, true},
-    {JIGA_TEST_CONNECT, &s_connect_def, true},
-    {JIGA_TEST_FACILITY, &s_facility_def, true},
+    // clang-format off
+    { JIGA_TEST_FULL_RANGE, &s_full_range_def, true  },
+    { JIGA_TEST_CONNECT,    &s_connect_def,    true  },
+    { JIGA_TEST_FACILITY,   &s_facility_def,   true  },
+    // clang-format on
 };
 
 /*
@@ -95,10 +101,12 @@ typedef struct
 } window_t;
 
 static const window_t s_windows[JIGA_GUARD_COUNT] = {
-    [JIGA_GUARD_START] = {50, 150, 65450, 65500},
-    [JIGA_GUARD_STOP] = {700, 900, 64650, 64800},
-    [JIGA_GUARD_RETURN] = {500, 600, 64900, 65000},
-    [JIGA_GUARD_END] = {10, 100, 65400, 65550},
+    // clang-format off
+    [JIGA_GUARD_START]  = {  50, 150, 65450, 65500 },
+    [JIGA_GUARD_STOP]   = { 700, 900, 64650, 64800 },
+    [JIGA_GUARD_RETURN] = { 500, 600, 64900, 65000 },
+    [JIGA_GUARD_END]    = {  10, 100, 65400, 65550 },
+    // clang-format on
 };
 
 const jiga_triflex_def_t *jiga_triflex_def_for(jiga_test_t test)

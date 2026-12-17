@@ -29,33 +29,37 @@
 
 #define TAG "OTA_BTN"
 
-#define OTA_BUTTON_PIN GPIO_NUM_34
-#define WIFI_LED_PIN GPIO_NUM_33
-#define MQTT_LED_PIN GPIO_NUM_32
+// clang-format off
+#define OTA_BUTTON_PIN      GPIO_NUM_34
+#define WIFI_LED_PIN        GPIO_NUM_33
+#define MQTT_LED_PIN        GPIO_NUM_32
+// clang-format on
 
 /* Flag: when true, OTA process owns the LEDs — other tasks must not touch them */
 static volatile bool s_leds_busy = false;
 
 /* Button is active-low (pressed = 0) */
-#define BUTTON_PRESSED() (gpio_get_level(OTA_BUTTON_PIN) == 0)
+// clang-format off
+#define BUTTON_PRESSED()    (gpio_get_level(OTA_BUTTON_PIN) == 0)
 
 /* Hold time required to trigger OTA process (ms) */
-#define HOLD_THRESHOLD_MS 10000
+#define HOLD_THRESHOLD_MS   10000
 
 /* LED blink periods (ms) for each stage */
-#define BLINK_SLOW_MS 500
-#define BLINK_MEDIUM_MS 250
-#define BLINK_FAST_MS 100
-#define BLINK_FASTEST_MS 50
+#define BLINK_SLOW_MS       500
+#define BLINK_MEDIUM_MS     250
+#define BLINK_FAST_MS       100
+#define BLINK_FASTEST_MS    50
 
 /* How long to blink at fastest speed before reset (ms) */
-#define DONE_BLINK_DURATION_MS 3000
+#define DONE_BLINK_DURATION_MS  3000
 
 /* Polling interval for button state (ms) */
-#define POLL_INTERVAL_MS 50
+#define POLL_INTERVAL_MS    50
 
 /* Max size for manifest JSON download (bytes) */
-#define MANIFEST_MAX_SIZE 1024
+#define MANIFEST_MAX_SIZE   1024
+// clang-format on
 
 /* --------------------------------------------------------------------------
  * LED blink task — runs independently, blinks at s_blink_interval_ms rate
@@ -201,8 +205,10 @@ static esp_err_t download_manifest(const char *manifest_url, char *out_buf, size
 
 /* On-device RSA-3072 private key, embedded via EMBED_TXTFILES in CMakeLists.txt.
  * Used to unwrap the AES-GCM session key of a pre-encrypted OTA image. */
+// clang-format off
 extern const char ota_decrypt_priv_pem_start[] asm("_binary_ota_decrypt_priv_pem_start");
-extern const char ota_decrypt_priv_pem_end[] asm("_binary_ota_decrypt_priv_pem_end");
+extern const char ota_decrypt_priv_pem_end[]   asm("_binary_ota_decrypt_priv_pem_end");
+// clang-format on
 
 /**
  * @brief esp_https_ota decrypt callback — feeds each downloaded chunk through

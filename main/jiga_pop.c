@@ -18,23 +18,25 @@
 
 /* One row per command: cmd1, cmd2, hold in U, check done at the end of the hold. */
 static const jiga_step_t s_legero_cycle[] = {
-    {CMD_CONFIG, LEGERO_CMD2, 100, JIGA_CHK_ENC_B},
-    {CMD_REST, LEGERO_CMD2, 0, JIGA_CHK_NONE},
-    {CMD_MOTOR_ON, LEGERO_CMD2, 1000, JIGA_CHK_ENC_A},
-    {CMD_MOTOR_ON, LEGERO_CMD2, 1000, JIGA_CHK_ENC_CMP},
-    {CMD_MOTOR_OFF, LEGERO_CMD2, 10, JIGA_CHK_NONE},
-    {CMD_MOTOR_OFF, LEGERO_CMD2, 10, JIGA_CHK_NONE},
-    {CMD_REST, LEGERO_CMD2, 10, JIGA_CHK_NONE},
-    {CMD_MOTOR_OPPOSITE, LEGERO_CMD2, 1000, JIGA_CHK_NONE},
-    {CMD_MOTOR_OPPOSITE, LEGERO_CMD2, 1000, JIGA_CHK_NONE},
-    {CMD_REST, LEGERO_CMD2, 10, JIGA_CHK_NONE},
-    {CMD_MOTOR_OFF, LEGERO_CMD2, 10, JIGA_CHK_NONE},
-    {CMD_REST, LEGERO_CMD2, 0, JIGA_CHK_NONE},
+    // clang-format off
+    { CMD_CONFIG,          LEGERO_CMD2,  100, JIGA_CHK_ENC_B   },
+    { CMD_REST,            LEGERO_CMD2,    0, JIGA_CHK_NONE    },
+    { CMD_MOTOR_ON,        LEGERO_CMD2, 1000, JIGA_CHK_ENC_A   },
+    { CMD_MOTOR_ON,        LEGERO_CMD2, 1000, JIGA_CHK_ENC_CMP },
+    { CMD_MOTOR_OFF,       LEGERO_CMD2,   10, JIGA_CHK_NONE    },
+    { CMD_MOTOR_OFF,       LEGERO_CMD2,   10, JIGA_CHK_NONE    },
+    { CMD_REST,            LEGERO_CMD2,   10, JIGA_CHK_NONE    },
+    { CMD_MOTOR_OPPOSITE,  LEGERO_CMD2, 1000, JIGA_CHK_NONE    },
+    { CMD_MOTOR_OPPOSITE,  LEGERO_CMD2, 1000, JIGA_CHK_NONE    },
+    { CMD_REST,            LEGERO_CMD2,   10, JIGA_CHK_NONE    },
+    { CMD_MOTOR_OFF,       LEGERO_CMD2,   10, JIGA_CHK_NONE    },
+    { CMD_REST,            LEGERO_CMD2,    0, JIGA_CHK_NONE    },
 };
 
 static const jiga_step_t s_legero_final[] = {
-    {CMD_END_STROKE, LEGERO_CMD2, 50, JIGA_CHK_NONE},
-    {CMD_CONFIG, LEGERO_CMD2, 100, JIGA_CHK_OK},
+    { CMD_END_STROKE,      LEGERO_CMD2,   50, JIGA_CHK_NONE    },
+    { CMD_CONFIG,          LEGERO_CMD2,  100, JIGA_CHK_OK      },
+    // clang-format on
 };
 
 static const jiga_pop_def_t s_legero_def = {
@@ -56,23 +58,25 @@ static const jiga_pop_def_t s_legero_def = {
 #define HIBRIDA_AXIS_CMD2 0
 
 static const jiga_step_t s_hibrida_axis_cycle[] = {
-    {CMD_CONFIG, HIBRIDA_AXIS_CMD2, 100, JIGA_CHK_ENC_B},
-    {CMD_REST, HIBRIDA_AXIS_CMD2, 0, JIGA_CHK_NONE},
-    {CMD_MOTOR_ON, HIBRIDA_AXIS_CMD2, 1000, JIGA_CHK_ENC_A},
-    {CMD_MOTOR_ON, HIBRIDA_AXIS_CMD2, 1000, JIGA_CHK_ENC_CMP},
-    {CMD_MOTOR_OFF, HIBRIDA_AXIS_CMD2, 10, JIGA_CHK_NONE},
-    {CMD_MOTOR_OFF, HIBRIDA_AXIS_CMD2, 10, JIGA_CHK_NONE},
-    {CMD_REST, HIBRIDA_AXIS_CMD2, 10, JIGA_CHK_NONE},
-    {CMD_MOTOR_OPPOSITE, HIBRIDA_AXIS_CMD2, 1000, JIGA_CHK_NONE},
-    {CMD_MOTOR_OPPOSITE, HIBRIDA_AXIS_CMD2, 1000, JIGA_CHK_NONE},
-    {CMD_REST, HIBRIDA_AXIS_CMD2, 10, JIGA_CHK_NONE},
-    {CMD_MOTOR_OFF, HIBRIDA_AXIS_CMD2, 10, JIGA_CHK_NONE},
-    {CMD_REST, HIBRIDA_AXIS_CMD2, 0, JIGA_CHK_NONE},
+    // clang-format off
+    { CMD_CONFIG,          HIBRIDA_AXIS_CMD2,  100, JIGA_CHK_ENC_B   },
+    { CMD_REST,            HIBRIDA_AXIS_CMD2,    0, JIGA_CHK_NONE    },
+    { CMD_MOTOR_ON,        HIBRIDA_AXIS_CMD2, 1000, JIGA_CHK_ENC_A   },
+    { CMD_MOTOR_ON,        HIBRIDA_AXIS_CMD2, 1000, JIGA_CHK_ENC_CMP },
+    { CMD_MOTOR_OFF,       HIBRIDA_AXIS_CMD2,   10, JIGA_CHK_NONE    },
+    { CMD_MOTOR_OFF,       HIBRIDA_AXIS_CMD2,   10, JIGA_CHK_NONE    },
+    { CMD_REST,            HIBRIDA_AXIS_CMD2,   10, JIGA_CHK_NONE    },
+    { CMD_MOTOR_OPPOSITE,  HIBRIDA_AXIS_CMD2, 1000, JIGA_CHK_NONE    },
+    { CMD_MOTOR_OPPOSITE,  HIBRIDA_AXIS_CMD2, 1000, JIGA_CHK_NONE    },
+    { CMD_REST,            HIBRIDA_AXIS_CMD2,   10, JIGA_CHK_NONE    },
+    { CMD_MOTOR_OFF,       HIBRIDA_AXIS_CMD2,   10, JIGA_CHK_NONE    },
+    { CMD_REST,            HIBRIDA_AXIS_CMD2,    0, JIGA_CHK_NONE    },
 };
 
 static const jiga_step_t s_hibrida_axis_final[] = {
-    {CMD_END_STROKE, HIBRIDA_AXIS_CMD2, 50, JIGA_CHK_NONE},
-    {CMD_CONFIG, HIBRIDA_AXIS_CMD2, 100, JIGA_CHK_OK},
+    { CMD_END_STROKE,      HIBRIDA_AXIS_CMD2,   50, JIGA_CHK_NONE    },
+    { CMD_CONFIG,          HIBRIDA_AXIS_CMD2,  100, JIGA_CHK_OK      },
+    // clang-format on
 };
 
 static const jiga_pop_def_t s_hibrida_axis_def = {
@@ -95,22 +99,24 @@ static const jiga_pop_def_t s_hibrida_axis_def = {
 #define SP_CMD2 0
 
 static const jiga_step_t s_sp_cycle[] = {
-    {CMD_REST, SP_CMD2, 100, JIGA_CHK_NONE},
-    {CMD_MOTOR_ON, SP_CMD2, 1000, JIGA_CHK_NONE},
-    {CMD_MOTOR_ON, SP_CMD2, 1000, JIGA_CHK_NONE},
-    {CMD_MOTOR_OFF, SP_CMD2, 1000, JIGA_CHK_NONE},
-    {CMD_MOTOR_OFF, SP_CMD2, 1000, JIGA_CHK_NONE},
-    {CMD_REST, SP_CMD2, 1000, JIGA_CHK_NONE},
-    {CMD_MOTOR_OPPOSITE, SP_CMD2, 1000, JIGA_CHK_NONE},
-    {CMD_MOTOR_OPPOSITE, SP_CMD2, 1000, JIGA_CHK_NONE},
-    {CMD_MOTOR_OFF, SP_CMD2, 1000, JIGA_CHK_NONE},
-    {CMD_MOTOR_OFF, SP_CMD2, 1000, JIGA_CHK_NONE},
-    {CMD_REST, SP_CMD2, 1000, JIGA_CHK_NONE},
+    // clang-format off
+    { CMD_REST,            SP_CMD2,  100, JIGA_CHK_NONE },
+    { CMD_MOTOR_ON,        SP_CMD2, 1000, JIGA_CHK_NONE },
+    { CMD_MOTOR_ON,        SP_CMD2, 1000, JIGA_CHK_NONE },
+    { CMD_MOTOR_OFF,       SP_CMD2, 1000, JIGA_CHK_NONE },
+    { CMD_MOTOR_OFF,       SP_CMD2, 1000, JIGA_CHK_NONE },
+    { CMD_REST,            SP_CMD2, 1000, JIGA_CHK_NONE },
+    { CMD_MOTOR_OPPOSITE,  SP_CMD2, 1000, JIGA_CHK_NONE },
+    { CMD_MOTOR_OPPOSITE,  SP_CMD2, 1000, JIGA_CHK_NONE },
+    { CMD_MOTOR_OFF,       SP_CMD2, 1000, JIGA_CHK_NONE },
+    { CMD_MOTOR_OFF,       SP_CMD2, 1000, JIGA_CHK_NONE },
+    { CMD_REST,            SP_CMD2, 1000, JIGA_CHK_NONE },
 };
 
 static const jiga_step_t s_sp_final[] = {
-    {CMD_END_STROKE, SP_CMD2, 50, JIGA_CHK_NONE},
-    {CMD_CONFIG, SP_CMD2, 100, JIGA_CHK_OK},
+    { CMD_END_STROKE,      SP_CMD2,   50, JIGA_CHK_NONE },
+    { CMD_CONFIG,          SP_CMD2,  100, JIGA_CHK_OK   },
+    // clang-format on
 };
 
 static const jiga_pop_def_t s_sp_def = {
