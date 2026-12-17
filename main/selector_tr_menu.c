@@ -859,6 +859,8 @@ static void net_keys(uint8_t edges, uint32_t now_ms)
     s_menu.net.blink = false;
     if (menu_busy()) {
         net_cancel();
+    } else if ((edges & SELECTOR_KEY_OK) && sub != NET_SUB_APPLY) {
+        net_goto(net_sub_next(), false); // OK accepts the value (already in the working copy) and moves on
     } else if (sub == NET_SUB_MODE) {
         if (edges & (SELECTOR_KEY_PLUS | SELECTOR_KEY_MINUS)) {
             c->mode = c->mode == ETH_NETCFG_STATIC ? ETH_NETCFG_DHCP : ETH_NETCFG_STATIC;
