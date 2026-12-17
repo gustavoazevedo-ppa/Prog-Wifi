@@ -10,6 +10,9 @@
 #define WIRE_PLUS_LEVEL 0x10
 #define WIRE_LEFT_LEVEL 0x80
 #define WIRE_RIGHT_LEVEL 0x10
+// Center OK key (5-key selector): Data1 bit 0 is its level, Data0 bit 1 its pulse low bit
+#define WIRE_OK_LEVEL 0x01
+#define WIRE_OK_PULSE_LOW 0x02
 
 uint8_t selector_checksum(const uint8_t *frame, size_t len)
 {
@@ -56,10 +59,17 @@ static uint8_t keys_from_wire(uint8_t d0, uint8_t d1)
     {
         pressed |= SELECTOR_KEY_RIGHT;
     }
+    // A 4-key selector has Data1 bit 0 = 0 and Data0 bit 1 = 0 at idle: requiring the pulse low bit
+    // too keeps it from reading as a held OK key.
+    if (!(d1 & WIRE_OK_LEVEL) && (d0 & WIRE_OK_PULSE_LOW))
+    {
+        pressed |= SELECTOR_KEY_OK;
+    }
     return pressed;
 }
 
-// The pulse bits keep their idle value: their meaning is unverified.
+// The pulse bits keep their idle value: their meaning is unverified. SELECTOR_KEY_OK is not
+// encoded: the central does not know that key.
 static void keys_to_wire(uint8_t pressed, uint8_t *d0, uint8_t *d1)
 {
     uint8_t a = SELECTOR_KEYS_IDLE_BYTE;

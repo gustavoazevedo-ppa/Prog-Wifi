@@ -10,7 +10,7 @@
  * [ENTER CENTRAL] opens the gate. Every arrival in MENU runs the reset procedure: no replies until
  * the central shows its stored pop-up again, POPUP_RESET_WAIT_MS at most.
  * Ethernet addressing: the Ethernet IP page shows the addressing tag (DHCP / AUTOIP / STATIC) and
- * PLUS on it opens an edit session (sub-state of MENU: mode, IP, mask, gateway, DNS1, DNS2,
+ * PLUS (or OK) on it opens an edit session (sub-state of MENU: mode, IP, mask, gateway, DNS1, DNS2,
  * Apply; nothing is saved before Apply); DHCP is chosen there with the mode page.
  * Design: docs/selector-bridge-design.md section 7c.
  */
@@ -37,6 +37,8 @@
 #define TAG "SEL_MENU"
 
 #define CENTRAL_SILENCE_MS 3000  // without a valid central frame, the menu comes back
+// Confirm / enter: PLUS (4-key selector) or the center OK key (5-key selector)
+#define MENU_CONFIRM_KEYS (SELECTOR_KEY_PLUS | SELECTOR_KEY_OK)
 #define CENTRAL_KEY_IDLE_MS 3000 // with no key pressed on the real selector (CENTRAL only); a held key restarts it, same
 #define POPUP_RESET_WAIT_MS 5000 // reset procedure: how long to wait for the central's start screen
 #define NET_POLL_MS 500          // how often the network state is re-read in the menu
@@ -215,7 +217,7 @@ static int page_count(void)
     return PAGE_IFACE_FIRST + (wifi_is_enabled() ? 2 : 0) + (ethernet_is_enabled() ? 2 : 0);
 }
 
-// Ethernet IP page (-1 when Ethernet is disabled); PLUS on it opens the network edit session
+// Ethernet IP page (-1 when Ethernet is disabled); PLUS (or OK) on it opens the network edit session
 static int page_eth_ip(void)
 {
     return ethernet_is_enabled() ? PAGE_IFACE_FIRST + (wifi_is_enabled() ? 2 : 0) : -1;
@@ -965,7 +967,7 @@ static void net_keys(uint8_t edges, uint32_t now_ms)
     }
     else // NET_SUB_APPLY
     {
-        if (edges & SELECTOR_KEY_PLUS)
+        if (edges & MENU_CONFIRM_KEYS)
         {
             net_apply(now_ms);
         }
@@ -981,7 +983,7 @@ static void net_keys(uint8_t edges, uint32_t now_ms)
     menu_show(true);
 }
 
-// PLUS on a menu entry
+// PLUS or OK on a menu entry
 static void menu_pick(uint32_t now_ms)
 {
     if (s_menu.page == page_eth_ip())
@@ -1087,7 +1089,7 @@ static void on_user_keys(uint8_t pressed)
             s_menu.page = (s_menu.page + count - 1) % count;
             menu_show(true);
         }
-        else if (edges & SELECTOR_KEY_PLUS)
+        else if (edges & MENU_CONFIRM_KEYS)
         {
             menu_pick(now);
         }
@@ -1099,7 +1101,7 @@ static void on_user_keys(uint8_t pressed)
             s_menu.last_key_ms = now;
         }
         s_menu.handback_mask &= pressed;
-        emit_keys((uint8_t)(pressed & ~s_menu.handback_mask));
+        emit_keys((uint8_t)(pressed & ~s_menu.handback_mask & ~SELECTOR_KEY_OK)); // the central does not know OK
         break;
     case MENU_STATE_REPLAY: // the real selector's keys are ignored during a replay
     case MENU_STATE_STATUS:

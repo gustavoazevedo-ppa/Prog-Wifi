@@ -33,11 +33,15 @@
 //  - LEFT / RIGHT: Data1 bit 7 / bit 4, the "<-" (left arrow) and "->" (right arrow) keys. Older
 //    documents and some selector labels call them OK (LEFT) and SEL (RIGHT). Confirmed on a real
 //    selector.
+//  - OK: the center key of the modified 5-key selector, in the low bits of both bytes (Data1 bit 0
+//    level, Data0 bit 1 pulse low). Read as pressed only when both agree, so a 4-key selector,
+//    whose Data1 bit 0 is 0 at idle, never reads as OK. Inferred from tap logs.
 // See docs/selector-protocol.md section 4.
 #define SELECTOR_KEY_MINUS 0x01
 #define SELECTOR_KEY_PLUS 0x02
 #define SELECTOR_KEY_LEFT 0x04  // "<-", formerly OK
 #define SELECTOR_KEY_RIGHT 0x08 // "->", formerly SEL
+#define SELECTOR_KEY_OK 0x10    // center key (5-key selector); never sent to the central
 
 typedef enum
 {
