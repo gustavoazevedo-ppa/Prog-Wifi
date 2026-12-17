@@ -7,3 +7,6 @@ d3502ac9723a4759fd7212059c118150623ad6e2
 
 # style: Join statements wrapped by the old 80-column format
 e9869e2b992075aefb876e5f9e02b346dfaefbe8
+
+# style: Restore hand-aligned tables under clang-format off
+f972da362dafb6461514bfc4ef9343b994c7b000

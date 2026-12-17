@@ -6,12 +6,14 @@ partitions.csv          Flash / OTA partition table
 sdkconfig*              Config (edit the .defaults files, not sdkconfig)
 .clang-format           C formatter config (K&R, Linux variant), used by format-on-save
 .git-blame-ignore-revs  Formatting-only commits skipped by git blame (git config blame.ignoreRevsFile .git-blame-ignore-revs)
+.githooks/              pre-commit: refuses unformatted staged C files (git config core.hooksPath .githooks)
+.gitattributes          Keeps .githooks/* at LF line endings
 dependencies.lock       Component Manager lock file
 main/                   Application component
 components/enc28j60/    Vendored, patched Ethernet driver (see enc28j60-vendored.md)
 managed_components/     Downloaded by Component Manager; do not edit
 patches/                Numbered diffs of enc28j60 fixes + PR_DRAFTS.md
-scripts/                build.ps1, idf_env.ps1 (always build through these)
+scripts/                build.ps1, idf_env.ps1 (always build through these), format.ps1 (clang-format fix / -Check)
 tests/                  Host unit tests for the pure-C modules (run_host_tests.ps1)
 docs/                   API specs, selector / connect protocols, bridge design, jig architecture (`jiga-architecture.md`), open questions, capture analysis script, hardware PDFs
 cert/                   AWS certificates and keys (secrets)

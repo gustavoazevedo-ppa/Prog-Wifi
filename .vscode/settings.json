@@ -14,5 +14,12 @@
         "esp_eth_mac_esp.h": "c"
     },
     "idf.currentSetup": "C:\\esp\\v5.4.4\\esp-idf",
-    "idf.port": "COM3"
+    "idf.port": "COM3",
+    // Format with the same engine as scripts\format.ps1 (esp-clang 18), so format-on-save and the
+    // pre-commit check agree. Another clangd version can format the same code differently.
+    "clangd.path": "C:\\Espressif\\tools\\esp-clang\\esp-18.1.2_20240912\\esp-clang\\bin\\clangd.exe",
+    "[c]": {
+        "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd",
+        "editor.formatOnSave": true
+    }
 }

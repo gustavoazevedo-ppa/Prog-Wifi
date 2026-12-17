@@ -1,0 +1,2 @@
+# Git hooks run under sh: CRLF line endings would break them on checkout with core.autocrlf
+.githooks/* text eol=lf
