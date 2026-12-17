@@ -8,8 +8,7 @@
 
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
 #define CLEAN_MAX 64
-#define POPUP_PARTIAL_MIN \
-    8 /* shortest cut banner accepted as a prefix of a row */
+#define POPUP_PARTIAL_MIN 8 /* shortest cut banner accepted as a prefix of a row */
 
 /*
  * Table 0: model -> name, family, test.
@@ -228,8 +227,7 @@ static jiga_model_t match_cleaned(const char *text)
     if (tlen >= POPUP_PARTIAL_MIN) {
         jiga_model_t found = JIGA_MODEL_UNKNOWN;
         for (size_t i = 0; i < ARRAY_LEN(s_popups); i++) {
-            if (strlen(s_popups[i].key) >= tlen &&
-                starts_with_nocase(s_popups[i].key, text)) {
+            if (strlen(s_popups[i].key) >= tlen && starts_with_nocase(s_popups[i].key, text)) {
                 if (found != JIGA_MODEL_UNKNOWN && found != s_popups[i].model) {
                     return JIGA_MODEL_UNKNOWN;
                 }
@@ -265,16 +263,14 @@ jiga_model_t jiga_models_from_produto(const char *produto)
         return JIGA_MODEL_UNKNOWN;
     }
     for (size_t i = 0; i < ARRAY_LEN(s_produtos); i++) {
-        if (strlen(s_produtos[i].produto) == len &&
-            strncmp(s_produtos[i].produto, produto, len) == 0) {
+        if (strlen(s_produtos[i].produto) == len && strncmp(s_produtos[i].produto, produto, len) == 0) {
             return s_produtos[i].model;
         }
     }
     return JIGA_MODEL_UNKNOWN;
 }
 
-void jiga_models_select_ex(const char *popup, const char *produto,
-                           bool check_produto, jiga_selection_t *out)
+void jiga_models_select_ex(const char *popup, const char *produto, bool check_produto, jiga_selection_t *out)
 {
     char text[CLEAN_MAX];
     char code[24];
@@ -286,8 +282,7 @@ void jiga_models_select_ex(const char *popup, const char *produto,
 
     if (out->model == JIGA_MODEL_UNKNOWN) {
         out->status = JIGA_SEL_REFUSE_POPUP_UNKNOWN;
-        snprintf(out->msg, sizeof(out->msg),
-                 "pop-up da central \"%.63s\" nao reconhecido", text);
+        snprintf(out->msg, sizeof(out->msg), "pop-up da central \"%.63s\" nao reconhecido", text);
         return;
     }
     row = find_model(out->model);
@@ -324,18 +319,14 @@ void jiga_models_select_ex(const char *popup, const char *produto,
 
     if (row->test == JIGA_TEST_STUB) {
         out->status = JIGA_SEL_REFUSE_NO_TEST;
-        snprintf(out->msg, sizeof(out->msg),
-                 "modelo %s: teste da jiga ainda nao implementado (stub)",
-                 row->name);
+        snprintf(out->msg, sizeof(out->msg), "modelo %s: teste da jiga ainda nao implementado (stub)", row->name);
     } else if (row->test == JIGA_TEST_NONE) {
         out->status = JIGA_SEL_REFUSE_NO_TEST;
-        snprintf(out->msg, sizeof(out->msg),
-                 "modelo %s sem teste da jiga implementado", row->name);
+        snprintf(out->msg, sizeof(out->msg), "modelo %s sem teste da jiga implementado", row->name);
     }
 }
 
-void jiga_models_select(const char *popup, const char *produto,
-                        jiga_selection_t *out)
+void jiga_models_select(const char *popup, const char *produto, jiga_selection_t *out)
 {
     jiga_models_select_ex(popup, produto, JIGA_PRODUTO_CHECK_ENABLED != 0, out);
 }

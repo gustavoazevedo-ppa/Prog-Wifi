@@ -107,8 +107,7 @@ bool nvs_boot_loop_check(void)
 
     // It's a crash reboot — increment counter
     count++;
-    ESP_LOGW(TAG, "Panic reboot detected (count=%d/%d, reason=%d)",
-             count, NVS_MAX_PANIC_BOOTS, (int)reason);
+    ESP_LOGW(TAG, "Panic reboot detected (count=%d/%d, reason=%d)", count, NVS_MAX_PANIC_BOOTS, (int)reason);
 
     if (count >= NVS_MAX_PANIC_BOOTS) {
         ESP_LOGE(TAG, "Boot loop detected! Erasing NVS to recover...");

@@ -71,7 +71,6 @@ jiga_model_t jiga_models_from_produto(const char *produto);
 void jiga_models_select(const char *popup, const char *produto, jiga_selection_t *out);
 
 /* Same with the check flag given, so both behaviours can be tested. */
-void jiga_models_select_ex(const char *popup, const char *produto, bool check_produto,
-                           jiga_selection_t *out);
+void jiga_models_select_ex(const char *popup, const char *produto, bool check_produto, jiga_selection_t *out);
 
 #endif /* JIGA_MODELS_H */

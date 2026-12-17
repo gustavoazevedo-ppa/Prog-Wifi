@@ -15,19 +15,16 @@
 // #define WIFI_PASS "pp@wifi123"
 #define WIFI_SSID "PPA-MINAS"
 #define WIFI_PASS "ppalegero"
-#define WIFI_ENABLED \
-    0 // 1 = Wi-Fi on, 0 = Wi-Fi disabled (driver never started, Ethernet only)
+#define WIFI_ENABLED 0 // 1 = Wi-Fi on, 0 = Wi-Fi disabled (driver never started, Ethernet only)
 #define WIFI_MAX_RETRY 1
-#define WIFI_RECONNECT_DELAY_MS \
-    1000 // Base delay for the first delayed reconnect attempt
+#define WIFI_RECONNECT_DELAY_MS 1000 // Base delay for the first delayed reconnect attempt
 
 // Exponential backoff bounds for periodic reconnect. A permanently-bad AP would
 // otherwise churn Wi-Fi/DMA buffers every 5s forever, starving the ENC28J60
 // driver (see "no mem for receive buffer" / "tx_ready_sem expired"). Backoff
 // caps the churn.
 #define WIFI_RECONNECT_MAX_DELAY_MS 300000 // 5 minutes ceiling
-#define WIFI_RECONNECT_BACKOFF_FACTOR \
-    1 // double the delay after each failed attempt
+#define WIFI_RECONNECT_BACKOFF_FACTOR 1 // double the delay after each failed attempt
 
 #define MAX_SSID_LEN 32
 #define MAX_PASS_LEN 64
@@ -40,8 +37,7 @@ EventGroupHandle_t s_wifi_event_group;
 
 static unsigned int s_retry_num = 0;
 static esp_timer_handle_t s_wifi_reconnect_timer = NULL;
-static uint32_t s_reconnect_delay_ms =
-    WIFI_RECONNECT_DELAY_MS; // current backoff delay
+static uint32_t s_reconnect_delay_ms = WIFI_RECONNECT_DELAY_MS; // current backoff delay
 
 #define TAG "WIFIMGR"
 
@@ -71,45 +67,38 @@ static void wifi_reconnect_timer_callback(void *arg)
 
   // Grow the delay for the next attempt, capped at the ceiling.
     uint32_t next_delay = s_reconnect_delay_ms * WIFI_RECONNECT_BACKOFF_FACTOR;
-    if (next_delay > WIFI_RECONNECT_MAX_DELAY_MS ||
-        next_delay < s_reconnect_delay_ms) {
+    if (next_delay > WIFI_RECONNECT_MAX_DELAY_MS || next_delay < s_reconnect_delay_ms) {
         next_delay = WIFI_RECONNECT_MAX_DELAY_MS;
     }
     s_reconnect_delay_ms = next_delay;
 
   // Re-arm the one-shot timer with the (possibly larger) delay.
     if (s_wifi_reconnect_timer != NULL) {
-        esp_timer_start_once(s_wifi_reconnect_timer,
-                             (uint64_t)s_reconnect_delay_ms * 1000);
+        esp_timer_start_once(s_wifi_reconnect_timer, (uint64_t)s_reconnect_delay_ms * 1000);
     }
 }
 
-static void wifi_event_handler(void *arg, esp_event_base_t event_base,
-                               int32_t event_id, void *event_data)
+static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t event_id, void *event_data)
 {
     if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
         esp_wifi_connect();
-    } else if (event_base == WIFI_EVENT &&
-               event_id == WIFI_EVENT_STA_DISCONNECTED) {
+    } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
         xEventGroupClearBits(s_wifi_event_group, WIFI_CONNECTED_BIT);
         if (s_retry_num < WIFI_MAX_RETRY) {
             esp_wifi_connect();
             s_retry_num++;
-            ESP_LOGI(TAG, "Immediate reconnect attempt %d/%d", s_retry_num,
-                     WIFI_MAX_RETRY);
+            ESP_LOGI(TAG, "Immediate reconnect attempt %d/%d", s_retry_num, WIFI_MAX_RETRY);
         } else {
       // Max immediate retries reached - switch to delayed reconnects with
       // exponential backoff (one-shot timer that re-arms itself).
             if (s_wifi_reconnect_timer == NULL) {
-                s_reconnect_delay_ms =
-                    WIFI_RECONNECT_DELAY_MS; // reset backoff on fresh failure
+                s_reconnect_delay_ms = WIFI_RECONNECT_DELAY_MS; // reset backoff on fresh failure
                 esp_timer_create_args_t timer_args = {.callback =
                                                           wifi_reconnect_timer_callback,
                                                       .arg = NULL,
                                                       .name = "wifi_reconnect_timer"};
                 ESP_ERROR_CHECK(esp_timer_create(&timer_args, &s_wifi_reconnect_timer));
-                ESP_ERROR_CHECK(esp_timer_start_once(
-                    s_wifi_reconnect_timer, (uint64_t)s_reconnect_delay_ms * 1000));
+                ESP_ERROR_CHECK(esp_timer_start_once(s_wifi_reconnect_timer, (uint64_t)s_reconnect_delay_ms * 1000));
                 ESP_LOGI(TAG,
                          "Max retries reached (%d). Starting reconnect with backoff "
                          "(base %d ms, cap %d ms)",
@@ -133,18 +122,15 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base,
         ip_event_got_ip_t *event = (ip_event_got_ip_t *)event_data;
         ESP_LOGI(TAG, "got ip:" IPSTR, IP2STR(&event->ip_info.ip));
         s_retry_num = 0;
-        s_reconnect_delay_ms =
-            WIFI_RECONNECT_DELAY_MS; // reset backoff for next disconnect
+        s_reconnect_delay_ms = WIFI_RECONNECT_DELAY_MS; // reset backoff for next disconnect
 
     // Get the DNS server address
         esp_netif_dns_info_t dns;
         const char *dns_types[] = {"Main", "Backup", "Fallback"};
 
         for (int i = 0; i < 3; ++i) {
-            if (esp_netif_get_dns_info(event->esp_netif, (esp_netif_dns_type_t)i,
-                                       &dns) == ESP_OK) {
-                ESP_LOGI("NET", "%s DNS: " IPSTR, dns_types[i],
-                         IP2STR(&dns.ip.u_addr.ip4));
+            if (esp_netif_get_dns_info(event->esp_netif, (esp_netif_dns_type_t)i, &dns) == ESP_OK) {
+                ESP_LOGI("NET", "%s DNS: " IPSTR, dns_types[i], IP2STR(&dns.ip.u_addr.ip4));
             }
         }
 
@@ -209,10 +195,8 @@ void wifi_init_sta(void)
     {
         ESP_LOGI(TAG, "No saved credentials, storing default");
         wifi_store_credentials(WIFI_SSID, WIFI_PASS);
-        strncpy((char *)wifi_config.sta.ssid, WIFI_SSID,
-                sizeof(wifi_config.sta.ssid) - 1);
-        strncpy((char *)wifi_config.sta.password, WIFI_PASS,
-                sizeof(wifi_config.sta.password) - 1);
+        strncpy((char *)wifi_config.sta.ssid, WIFI_SSID, sizeof(wifi_config.sta.ssid) - 1);
+        strncpy((char *)wifi_config.sta.password, WIFI_PASS, sizeof(wifi_config.sta.password) - 1);
     }
 
     s_wifi_started = true;
@@ -251,12 +235,9 @@ bool wifi_store_credentials(const char *ssid, const char *pass)
     if (strlen(ssid) > MAX_SSID_LEN || strlen(pass) > MAX_PASS_LEN) {
         ESP_LOGW(TAG, "SSID or password length exceeds maximum allowed");
         return false;
-    } else if (strlen(ssid) == 0 ||
-               strlen(pass) < 8) // WPA2 minimum password length is 8
+    } else if (strlen(ssid) == 0 || strlen(pass) < 8) // WPA2 minimum password length is 8
     {
-        ESP_LOGW(
-            TAG,
-            "SSID cannot be empty and password must be at least 8 characters long");
+        ESP_LOGW(TAG, "SSID cannot be empty and password must be at least 8 characters long");
         return false;
     }
 
@@ -273,8 +254,7 @@ bool wifi_store_credentials(const char *ssid, const char *pass)
     return (err == ESP_OK);
 }
 
-bool wifi_load_credentials(char *ssid_out, size_t ssid_out_len, char *pass_out,
-                           size_t pass_out_len)
+bool wifi_load_credentials(char *ssid_out, size_t ssid_out_len, char *pass_out, size_t pass_out_len)
 {
   // TODO: decrypt with AES after loading?
     nvs_handle_t h;
@@ -320,12 +300,9 @@ bool wifi_clear_credentials(void)
 bool wifi_update_credentials(const char *ssid, const char *pass)
 {
     char ssid_old[MAX_SSID_LEN + 1] = {0}, pass_old[MAX_PASS_LEN + 1] = {0};
-    if (wifi_load_credentials(ssid_old, sizeof(ssid_old), pass_old,
-                              sizeof(pass_old))) {
+    if (wifi_load_credentials(ssid_old, sizeof(ssid_old), pass_old, sizeof(pass_old))) {
         if (strcmp(ssid, ssid_old) == 0 && strcmp(pass, pass_old) == 0) {
-            ESP_LOGI(
-                TAG,
-                "New credentials are the same as existing ones, no update needed");
+            ESP_LOGI(TAG, "New credentials are the same as existing ones, no update needed");
         } else if (!wifi_store_credentials(ssid, pass)) {
             wifi_clear_credentials();
             ESP_LOGE(TAG, "Clearing credentials");
@@ -353,11 +330,9 @@ bool wifi_update_credentials(const char *ssid, const char *pass)
             .pmf_cfg = {.capable = true, .required = false}}};
 
     strncpy((char *)wifi_config.sta.ssid, ssid, sizeof(wifi_config.sta.ssid) - 1);
-    strncpy((char *)wifi_config.sta.password, pass,
-            sizeof(wifi_config.sta.password) - 1);
+    strncpy((char *)wifi_config.sta.password, pass, sizeof(wifi_config.sta.password) - 1);
 
-    ESP_LOGI(TAG, "Updating WiFi credentials to SSID:%s, Password:%s", ssid,
-             pass);
+    ESP_LOGI(TAG, "Updating WiFi credentials to SSID:%s, Password:%s", ssid, pass);
 
     if (s_wifi_started) {
     // New credentials: clear stale retry/backoff state so a failed first

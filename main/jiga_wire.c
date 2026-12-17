@@ -13,8 +13,7 @@ uint8_t jiga_wire_checksum(const uint8_t *data, size_t n)
     return (uint8_t)~x;
 }
 
-size_t jiga_wire_build_request(jiga_family_t family, uint8_t cmd1, uint8_t cmd2,
-                               uint8_t cmd3, uint8_t *out, size_t cap)
+size_t jiga_wire_build_request(jiga_family_t family, uint8_t cmd1, uint8_t cmd2, uint8_t cmd3, uint8_t *out, size_t cap)
 {
     if (family != JIGA_FAMILY_POP || out == NULL || cap < JIGA_POP_REQ_LEN) {
         return 0;

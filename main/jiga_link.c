@@ -203,8 +203,7 @@ static bool run_test(char *reason, size_t reason_cap)
     }
 
     bool pass = out.state == JIGA_RUN_PASS;
-    ESP_LOGI(TAG, "Run ended: %s%s%s", pass ? "PASS" : "FAIL", pass ? "" : ": ",
-             pass ? "" : jiga_fail_str(out.reason));
+    ESP_LOGI(TAG, "Run ended: %s%s%s", pass ? "PASS" : "FAIL", pass ? "" : ": ", pass ? "" : jiga_fail_str(out.reason));
     send_stop(&out, &parser); // on every exit, pass or fail
 
     if (pass) {

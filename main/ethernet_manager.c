@@ -17,8 +17,7 @@
 #include <string.h>
 
 
-#define ETHERNET_ENABLED \
-    1 // 1 = Ethernet on, 0 = Ethernet disabled (driver never started, Wi-Fi only)
+#define ETHERNET_ENABLED 1 // 1 = Ethernet on, 0 = Ethernet disabled (driver never started, Wi-Fi only)
 
 #define CONFIG_EXAMPLE_ENC28J60_SPI_HOST 2
 #define CONFIG_EXAMPLE_ENC28J60_SCLK_GPIO 18
@@ -39,18 +38,15 @@ static esp_eth_mac_t *s_eth_mac = NULL;
 #define TAG "ETHMGR"
 #define ETH_NVS_NAMESPACE "eth"
 
-static SemaphoreHandle_t s_lock =
-    NULL; // serializes ethernet_set_config / apply
+static SemaphoreHandle_t s_lock = NULL; // serializes ethernet_set_config / apply
 
 // Forward declarations for static helpers
 static void ethernet_apply_saved_config(void);
 
 // Modified Ethernet event handler
-static void eth_event_handler(void *arg, esp_event_base_t event_base,
-                              int32_t event_id, void *event_data)
+static void eth_event_handler(void *arg, esp_event_base_t event_base, int32_t event_id, void *event_data)
 {
-    ESP_LOGI(TAG, "eth_event_handler: event_base=%s, event_id=%ld", event_base,
-             event_id);
+    ESP_LOGI(TAG, "eth_event_handler: event_base=%s, event_id=%ld", event_base, event_id);
     if (event_base == ETH_EVENT) {
         switch (event_id) {
         case ETHERNET_EVENT_CONNECTED:
@@ -77,10 +73,8 @@ static void eth_event_handler(void *arg, esp_event_base_t event_base,
     // AutoIP (169.254.x.x) followed by a DHCP lease is expected, not an error.
         eth_netcfg_t saved;
         ethernet_get_config(&saved);
-        eth_netcfg_tag_t tag =
-            eth_netcfg_tag(saved.mode, lwip_ntohl(event->ip_info.ip.addr));
-        ESP_LOGI(TAG, "Ethernet Got IP: " IPSTR " (%s)", IP2STR(&event->ip_info.ip),
-                 eth_netcfg_tag_text(tag));
+        eth_netcfg_tag_t tag = eth_netcfg_tag(saved.mode, lwip_ntohl(event->ip_info.ip.addr));
+        ESP_LOGI(TAG, "Ethernet Got IP: " IPSTR " (%s)", IP2STR(&event->ip_info.ip), eth_netcfg_tag_text(tag));
     }
 }
 
@@ -119,8 +113,7 @@ void ethernet_init(void)
         .quadwp_io_num = -1,
         .quadhd_io_num = -1,
     };
-    ESP_ERROR_CHECK(
-        spi_bus_initialize(CONFIG_EXAMPLE_ENC28J60_SPI_HOST, &buscfg, 1));
+    ESP_ERROR_CHECK(spi_bus_initialize(CONFIG_EXAMPLE_ENC28J60_SPI_HOST, &buscfg, 1));
 
   /* ENC28J60 ethernet driver is based on spi driver */
     spi_device_interface_config_t devcfg = {
@@ -135,11 +128,9 @@ void ethernet_init(void)
     };
 
     spi_device_handle_t spi_handle = NULL;
-    ESP_ERROR_CHECK(spi_bus_add_device(CONFIG_EXAMPLE_ENC28J60_SPI_HOST, &devcfg,
-                                       &spi_handle));
+    ESP_ERROR_CHECK(spi_bus_add_device(CONFIG_EXAMPLE_ENC28J60_SPI_HOST, &devcfg, &spi_handle));
 
-    eth_enc28j60_config_t enc28j60_config =
-        ETH_ENC28J60_DEFAULT_CONFIG(CONFIG_EXAMPLE_ENC28J60_SPI_HOST, &devcfg);
+    eth_enc28j60_config_t enc28j60_config = ETH_ENC28J60_DEFAULT_CONFIG(CONFIG_EXAMPLE_ENC28J60_SPI_HOST, &devcfg);
     enc28j60_config.int_gpio_num = CONFIG_EXAMPLE_ENC28J60_INT_GPIO;
 
     eth_mac_config_t mac_config = ETH_MAC_DEFAULT_CONFIG();
@@ -147,15 +138,12 @@ void ethernet_init(void)
     s_eth_mac = mac;
 
     eth_phy_config_t phy_config = ETH_PHY_DEFAULT_CONFIG();
-    phy_config.autonego_timeout_ms =
-        0; // ENC28J60 doesn't support auto-negotiation
-    phy_config.reset_gpio_num =
-        -1; // ENC28J60 doesn't have a pin to reset internal PHY
+    phy_config.autonego_timeout_ms = 0; // ENC28J60 doesn't support auto-negotiation
+    phy_config.reset_gpio_num = -1; // ENC28J60 doesn't have a pin to reset internal PHY
     esp_eth_phy_t *phy = esp_eth_phy_new_enc28j60(&phy_config);
 
     esp_eth_config_t eth_config = ETH_DEFAULT_CONFIG(mac, phy);
-    eth_config.check_link_period_ms =
-        100; /* default is 2000: faster link-up detection at boot */
+    eth_config.check_link_period_ms = 100; /* default is 2000: faster link-up detection at boot */
     esp_eth_handle_t eth_handle = NULL;
     ESP_ERROR_CHECK(esp_eth_driver_install(&eth_config, &eth_handle));
     s_eth_handle = eth_handle;
@@ -167,15 +155,12 @@ void ethernet_init(void)
   // Create default Ethernet station (eth) network interface
     esp_netif_config_t netif_cfg = ESP_NETIF_DEFAULT_ETH();
     esp_netif_t *eth_netif = esp_netif_new(&netif_cfg);
-    esp_eth_netif_glue_handle_t eth_netif_glue =
-        esp_eth_new_netif_glue(eth_handle);
+    esp_eth_netif_glue_handle_t eth_netif_glue = esp_eth_new_netif_glue(eth_handle);
     ESP_ERROR_CHECK(esp_netif_attach(eth_netif, eth_netif_glue));
 
   // Register event handlers
-    ESP_ERROR_CHECK(esp_event_handler_register(ETH_EVENT, ESP_EVENT_ANY_ID,
-                                               &eth_event_handler, NULL));
-    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_GOT_IP,
-                                               &eth_event_handler, NULL));
+    ESP_ERROR_CHECK(esp_event_handler_register(ETH_EVENT, ESP_EVENT_ANY_ID, &eth_event_handler, NULL));
+    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_GOT_IP, &eth_event_handler, NULL));
 
   // Start Ethernet driver
     ESP_ERROR_CHECK(esp_eth_start(eth_handle));
@@ -420,8 +405,7 @@ static void ethernet_deferred_apply_task(void *arg)
 
 // --- Public API ---
 
-eth_set_result_t ethernet_set_config(const eth_netcfg_t *cfg, uint32_t defer_ms,
-                                     eth_netcfg_err_t *err_out)
+eth_set_result_t ethernet_set_config(const eth_netcfg_t *cfg, uint32_t defer_ms, eth_netcfg_err_t *err_out)
 {
     eth_netcfg_err_t verr = eth_netcfg_validate(cfg);
     if (err_out != NULL) {
@@ -457,8 +441,7 @@ eth_netcfg_tag_t ethernet_get_tag(void)
     ethernet_get_config(&saved);
     uint32_t ip = 0;
     esp_netif_ip_info_t info;
-    if (s_eth_netif != NULL &&
-        esp_netif_get_ip_info(s_eth_netif, &info) == ESP_OK) {
+    if (s_eth_netif != NULL && esp_netif_get_ip_info(s_eth_netif, &info) == ESP_OK) {
         ip = to_host(info.ip.addr);
     }
     return eth_netcfg_tag(saved.mode, ip);
@@ -468,10 +451,8 @@ bool ethernet_overlaps_wifi(const eth_netcfg_t *cfg)
 {
     esp_netif_t *wifi = wifi_get_netif();
     esp_netif_ip_info_t info;
-    if (cfg == NULL || wifi == NULL ||
-        esp_netif_get_ip_info(wifi, &info) != ESP_OK) {
+    if (cfg == NULL || wifi == NULL || esp_netif_get_ip_info(wifi, &info) != ESP_OK) {
         return false;
     }
-    return eth_netcfg_overlaps(cfg, to_host(info.ip.addr),
-                               to_host(info.netmask.addr));
+    return eth_netcfg_overlaps(cfg, to_host(info.ip.addr), to_host(info.netmask.addr));
 }

@@ -65,8 +65,7 @@ void selector_bridge_emit(selector_dir_t dir, const selector_msg_t *msg)
     QueueHandle_t q;
 
     if (dir == SELECTOR_DIR_DOWNSTREAM) {
-        if (msg->type != SELECTOR_MSG_SCREEN && msg->type != SELECTOR_MSG_BEEP &&
-            msg->type != SELECTOR_MSG_BACKLIGHT) {
+        if (msg->type != SELECTOR_MSG_SCREEN && msg->type != SELECTOR_MSG_BEEP && msg->type != SELECTOR_MSG_BACKLIGHT) {
             return;
         }
         q = s_selector_in;

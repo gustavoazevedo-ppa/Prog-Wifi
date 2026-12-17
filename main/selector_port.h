@@ -105,8 +105,7 @@ typedef struct selector_port selector_port_t;
 // Installs the UART and starts the port task. Returns NULL on failure.
 selector_port_t *selector_port_start(const selector_port_cfg_t *cfg);
 
-void selector_port_get_stats(const selector_port_t *port,
-                             selector_port_stats_t *out);
+void selector_port_get_stats(const selector_port_t *port, selector_port_stats_t *out);
 
 // Selector role only. Closed: valid central frames are still sent to the
 // bridge, but no reply goes out, no reply is reported (replied stays false) and
@@ -132,8 +131,7 @@ void selector_port_set_drop_events(selector_port_t *port, bool on);
 // when it did not (suspend: the UART is not yet free, the caller must resume
 // and give up) or on a wrong role. Call it from a normal task, never from the
 // port task or the bridge callbacks.
-bool selector_port_set_suspended(selector_port_t *port, bool suspend,
-                                 uint32_t wait_ms);
+bool selector_port_set_suspended(selector_port_t *port, bool suspend, uint32_t wait_ms);
 
 // Logs valid frames (hex, INFO level) on all ports while enabled. A frame
 // identical to the previous one in the same direction on the same port is

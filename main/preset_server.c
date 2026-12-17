@@ -532,8 +532,7 @@ static void fetch_scan_lead(fetch_ctx_t *c, const uint8_t *d, size_t n)
 static esp_err_t fetch_evt_handler(esp_http_client_event_t *evt)
 {
     fetch_ctx_t *c = (fetch_ctx_t *)evt->user_data;
-    if (evt->event_id == HTTP_EVENT_ON_DATA && c != NULL &&
-        esp_http_client_get_status_code(evt->client) == 200) {
+    if (evt->event_id == HTTP_EVENT_ON_DATA && c != NULL && esp_http_client_get_status_code(evt->client) == 200) {
         fetch_scan_lead(c, (const uint8_t *)evt->data, (size_t)evt->data_len);
         if (c->len + (size_t)evt->data_len > c->cap) {
             c->overflow = true;

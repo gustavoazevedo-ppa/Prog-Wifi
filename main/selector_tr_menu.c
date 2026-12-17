@@ -1139,8 +1139,7 @@ static void menu_on_tick(void *ctx, uint32_t now_ms)
     } else if (s_menu.state == MENU_STATE_CENTRAL &&
                (uint32_t)(now_ms - s_menu.last_central_ms) >= CENTRAL_SILENCE_MS) {
         enter_menu(now_ms);
-    } else if (s_menu.state == MENU_STATE_CENTRAL &&
-               (uint32_t)(now_ms - s_menu.last_key_ms) >= CENTRAL_KEY_IDLE_MS) {
+    } else if (s_menu.state == MENU_STATE_CENTRAL && (uint32_t)(now_ms - s_menu.last_key_ms) >= CENTRAL_KEY_IDLE_MS) {
         enter_menu(now_ms);
     }
 

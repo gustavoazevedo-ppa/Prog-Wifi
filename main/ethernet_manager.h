@@ -36,8 +36,7 @@ bool ethernet_get_config(eth_netcfg_t *cfg);
 // Validate, save to NVS, then apply. defer_ms > 0 applies from a short-lived task after
 // that delay (so an HTTP reply can leave first); 0 applies inline. Calls are serialized
 // by a mutex. err_out may be NULL.
-eth_set_result_t ethernet_set_config(const eth_netcfg_t *cfg, uint32_t defer_ms,
-                                     eth_netcfg_err_t *err_out);
+eth_set_result_t ethernet_set_config(const eth_netcfg_t *cfg, uint32_t defer_ms, eth_netcfg_err_t *err_out);
 
 // Saved mode combined with the current IP: DHCP, AUTOIP (169.254/16 while in DHCP mode)
 // or STATIC.

@@ -561,8 +561,7 @@ bool selector_macro_selftest(void)
             }
         }
         // The size limit is checked before any byte is read
-        if (selector_macro_validate((const uint8_t *)"#H\n1", SELECTOR_MACRO_MAX + 1) !=
-            SELECTOR_MACRO_ERR_TOO_LONG) {
+        if (selector_macro_validate((const uint8_t *)"#H\n1", SELECTOR_MACRO_MAX + 1) != SELECTOR_MACRO_ERR_TOO_LONG) {
             return false;
         }
     }

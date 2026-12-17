@@ -144,8 +144,7 @@ void app_main(void)
 
     // Start 30s one-shot timer — if we survive this long, mark boot healthy
     // (resets the panic counter so normal operation isn't penalized)
-    TimerHandle_t health_timer = xTimerCreate(
-        "boot_health", pdMS_TO_TICKS(30000), pdFALSE, NULL, boot_health_timer_cb);
+    TimerHandle_t health_timer = xTimerCreate("boot_health", pdMS_TO_TICKS(30000), pdFALSE, NULL, boot_health_timer_cb);
     if (health_timer != NULL) {
         xTimerStart(health_timer, 0);
     }
