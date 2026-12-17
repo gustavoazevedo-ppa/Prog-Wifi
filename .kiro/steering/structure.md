@@ -4,6 +4,7 @@
 CMakeLists.txt          Project root (project name prog_wifi, PROJECT_VER)
 partitions.csv          Flash / OTA partition table
 sdkconfig*              Config (edit the .defaults files, not sdkconfig)
+.clang-format           C formatter config (K&R, Linux variant), used by format-on-save
 dependencies.lock       Component Manager lock file
 main/                   Application component
 components/enc28j60/    Vendored, patched Ethernet driver (see enc28j60-vendored.md)
