@@ -50,12 +50,13 @@
 #define NET_EDIT_IDLE_MS 30000   // the Ethernet edit session is cancelled after this long without a key
 #define NET_MSG_MS 2000          // how long SAVED / FAILED / BUSY shows on the Ethernet IP page
 
-// Menu pages: the project page, the three entries, then the IP and MAC pages
+// Menu pages: the project page, the four entries, then the IP and MAC pages
 #define PAGE_PROJECT 0
 #define PAGE_ENTER 1
 #define PAGE_RECORD 2
 #define PAGE_REPLAY 3
-#define PAGE_IFACE_FIRST 4
+#define PAGE_TEST 4
+#define PAGE_IFACE_FIRST 5
 
 // Sub-pages of the Ethernet network edit session
 typedef enum {
@@ -120,6 +121,10 @@ static struct
     bool msg_active;
     char msg[SELECTOR_LCD_COLS + 1];
     uint32_t msg_ms;
+    // Short refusal text of the [START TEST] entry (BUSY / NO TEST), shown on its page for NET_MSG_MS
+    bool test_msg_active;
+    char test_msg[SELECTOR_LCD_COLS + 1];
+    uint32_t test_msg_ms;
 
     // Pop-up store and reset procedure
     char popup[SELECTOR_MACRO_POPUP_MAX]; // the central's start screen, normalized
@@ -145,6 +150,9 @@ static struct
     bool report_pending; // the result of the run is not yet handed to preset_server
     preset_macro_result_t report_result;
     bool result_active;  // the result page shows on page 0
+    bool result_test;    // ... of a jig test started from [START TEST] (else of a macro replay)
+    char result_reason[SELECTOR_LCD_COLS + 1]; // failure text of that test, uppercase, cut to the display
+    bool test_pending;   // a jig test started from [START TEST] has not reported its result yet
     bool result_ok;
     preset_macro_result_t result_cause;
     uint32_t result_ms;
@@ -256,6 +264,10 @@ static const char *entry_reason(int page)
     }
     if (menu_busy() || s_menu.store_pending) {
         return "BUSY";
+    }
+    if (page == PAGE_TEST) {
+        // Only the pop-up has to be known (a /iniciar jig run needs no more); the model check is in the start
+        return s_menu.popup_valid ? NULL : "NO CENTRAL";
     }
     if (page == PAGE_REPLAY && !macro_in_scratchpad()) {
         return "NO MACRO";
@@ -426,6 +438,11 @@ static void render_page(int page, char *l1, char *l2)
         return;
     }
     if (page == PAGE_PROJECT) {
+        if (s_menu.result_active && s_menu.result_test) {
+            copy_cols(l1, s_menu.result_ok ? "TEST OK" : "TEST FAIL");
+            copy_cols(l2, s_menu.result_ok ? "JIG PASSED" : s_menu.result_reason);
+            return;
+        }
         if (s_menu.result_active) {
             const char *cause = s_menu.result_cause == PRESET_MACRO_SILENT ? "CENTRAL SILENT" : "PROTOCOL ERROR";
 
@@ -438,9 +455,16 @@ static void render_page(int page, char *l1, char *l2)
     }
     if (page >= PAGE_ENTER && page < PAGE_IFACE_FIRST) {
         const char *reason = entry_reason(page);
-        copy_cols(l1, page == PAGE_ENTER ? "[ENTER CENTRAL]" : page == PAGE_RECORD ? "[RECORD MACRO]"
-                                                                                   : "[REPLAY MACRO]");
+        const char *title = page == PAGE_ENTER ? "[ENTER CENTRAL]"
+            : page == PAGE_RECORD              ? "[RECORD MACRO]"
+            : page == PAGE_TEST                ? "[START TEST]"
+                                               : "[REPLAY MACRO]";
+        copy_cols(l1, title);
         copy_cols(l2, reason != NULL ? reason : "PLUS = GO");
+        if (page == PAGE_TEST && s_menu.test_msg_active &&
+            (uint32_t)(selector_bridge_now_ms() - s_menu.test_msg_ms) < NET_MSG_MS) {
+            copy_cols(l2, s_menu.test_msg); // the start was refused
+        }
         return;
     }
 
@@ -610,6 +634,7 @@ static void replay_end(preset_macro_result_t res, uint32_t now_ms)
     enter_menu(now_ms);
     s_menu.replay_owner = REPLAY_OWNER_NONE;
     s_menu.result_active = true;
+    s_menu.result_test = false;
     s_menu.result_ok = (res == PRESET_MACRO_OK);
     s_menu.result_cause = res;
     s_menu.result_ms = now_ms;
@@ -693,6 +718,35 @@ static void report_service(void)
     if (s_menu.report_pending && preset_server_macro_run_finish(s_menu.report_result)) {
         s_menu.report_pending = false;
     }
+}
+
+// A jig test started from [START TEST] has ended: show its result on page 0. Bounded locks, retried on
+// later ticks.
+static void test_service(uint32_t now_ms)
+{
+    bool active;
+    bool pass;
+    char reason[48];
+
+    if (!s_menu.test_pending || s_menu.state != MENU_STATE_MENU || !preset_server_run_active_try(&active) || active ||
+        !preset_server_jig_result(&pass, reason, sizeof(reason))) {
+        return;
+    }
+    s_menu.test_pending = false;
+    s_menu.result_test = true;
+    s_menu.result_ok = pass;
+    memset(s_menu.result_reason, 0, sizeof(s_menu.result_reason));
+    for (size_t i = 0; i < SELECTOR_LCD_COLS && reason[i] != '\0'; i++) {
+        s_menu.result_reason[i] = (char)toupper((unsigned char)reason[i]);
+    }
+    if (!pass && s_menu.result_reason[0] == '\0') {
+        snprintf(s_menu.result_reason, sizeof(s_menu.result_reason), "UNKNOWN");
+    }
+    s_menu.result_active = true;
+    s_menu.result_ms = now_ms;
+    s_menu.page = 0;
+    s_menu.dirty = true;
+    ESP_LOGI(TAG, "Jig test ended: %s", pass ? "PASS" : "FAIL");
 }
 
 bool selector_tr_menu_run_macro(void)
@@ -924,6 +978,20 @@ static void menu_pick(uint32_t now_ms)
             }
         }
         break;
+    case PAGE_TEST:
+        if (entry_reason(PAGE_TEST) == NULL) {
+            const char *refused = preset_server_menu_test_start();
+            if (refused != NULL) {
+                copy_cols(s_menu.test_msg, refused);
+                s_menu.test_msg_ms = now_ms;
+                s_menu.test_msg_active = true;
+                s_menu.dirty = true;
+            }
+            // On success the run is active: the page shows BUSY until it ends, then the result page
+            // (also on /status)
+            s_menu.test_pending = refused == NULL;
+        }
+        break;
     default:
         break;
     }
@@ -1107,6 +1175,7 @@ static void menu_on_tick(void *ctx, uint32_t now_ms)
         s_menu.run_copy_tries = 0;
     }
     report_service();
+    test_service(now_ms);
     popup_publish();
 
     if (!s_menu.started) {

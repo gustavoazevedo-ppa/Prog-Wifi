@@ -859,9 +859,25 @@ bool preset_server_macro_run_finish(preset_macro_result_t r)
 
 /* Result of a jig run (called by the jiga_link task, after the bridge has the UART back). A message
  * already in the array (the unlisted-produto note) stays; a failure adds its reason. */
+static bool s_jig_pass;       /* outcome of the last jig run, for the menu result page (under s_lock) */
+static char s_jig_reason[48]; /* failure text of that run, empty on a pass */
+
+bool preset_server_jig_result(bool *pass, char *reason, size_t cap)
+{
+    if (xSemaphoreTake(s_lock, pdMS_TO_TICKS(PRESET_MACRO_LOCK_MS)) != pdTRUE) {
+        return false;
+    }
+    *pass = s_jig_pass;
+    snprintf(reason, cap, "%s", s_jig_reason);
+    xSemaphoreGive(s_lock);
+    return true;
+}
+
 static void jiga_run_done(bool pass, const char *reason)
 {
     xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_jig_pass = pass;
+    snprintf(s_jig_reason, sizeof(s_jig_reason), "%s", pass || reason == NULL ? "" : reason);
     bool handled = s_state.status == ST_RUNNING;
     if (handled) {
         if (pass) {
@@ -1054,6 +1070,79 @@ static esp_err_t iniciar_post_handler(httpd_req_t *req)
     }
     return err;
 }
+/* Picks the jig model and test from the central's pop-up (and the optional produto). Returns NULL when a
+ * run may start (sel->status is JIGA_SEL_OK or JIGA_SEL_NOTE_UNLISTED, the note is in sel->msg), else the
+ * refusal text. Shared by POST /iniciar and the menu entry [START TEST]. */
+static const char *jig_choose(const char *produto, jiga_selection_t *sel)
+{
+    char popup[SELECTOR_MACRO_POPUP_MAX];
+
+    if (!selector_tr_menu_popup(popup, sizeof(popup))) {
+        return "central not detected (no start screen)";
+    }
+    for (char *c = popup; *c != '\0'; c++) {
+        if (*c == '/') {
+            *c = ' '; /* the normalized pop-up joins the two LCD rows with '/' */
+        }
+    }
+    jiga_models_select(popup, produto, sel);
+    if (sel->status == JIGA_SEL_NOTE_UNLISTED) {
+        return NULL;
+    }
+    if (sel->status != JIGA_SEL_OK) {
+        return sel->msg[0] != '\0' ? sel->msg : "teste da jiga recusado";
+    }
+    if (!jiga_link_supports(sel->test)) {
+        return "sem teste da jiga para este modelo";
+    }
+    return NULL;
+}
+
+/* Menu entry [START TEST]: the same jig run as POST /iniciar with an empty caminho, started from the
+ * bridge task (bounded lock, never blocks for long). The run is reported on /status like any other
+ * (id 0). */
+const char *preset_server_menu_test_start(void)
+{
+    if (xSemaphoreTake(s_lock, pdMS_TO_TICKS(PRESET_MACRO_LOCK_MS)) != pdTRUE) {
+        return "BUSY";
+    }
+    const char *short_msg = NULL;
+    if (s_selector_claimed || s_state.status == ST_RUNNING || admin_api_blocks_runs()) {
+        short_msg = "BUSY";
+    } else {
+        memset(&s_state, 0, sizeof(s_state));
+        s_state.status = ST_RUNNING;
+    }
+    xSemaphoreGive(s_lock);
+    if (short_msg != NULL) {
+        return short_msg;
+    }
+    /* Unlike /iniciar, the scratchpad is left alone: the jig test never uses it, and a macro the user
+     * recorded must not be lost by a key press here. */
+    ESP_LOGI(TAG, "run 0: menu start, jig test without preset or macro");
+
+    jiga_selection_t sel;
+    const char *refuse = jig_choose(NULL, &sel);
+    if (refuse == NULL && sel.status == JIGA_SEL_NOTE_UNLISTED) {
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        add_msg(&s_state, "%s", sel.msg);
+        xSemaphoreGive(s_lock);
+    }
+    if (refuse == NULL && !jiga_link_start(sel.test, jiga_run_done)) {
+        refuse = "link da jiga indisponivel";
+    }
+    if (refuse != NULL) {
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        s_state.status = ST_ERROR;
+        add_msg(&s_state, "%s", refuse);
+        xSemaphoreGive(s_lock);
+        ESP_LOGW(TAG, "run 0 refused: %s", refuse);
+        return "NO TEST";
+    }
+    ESP_LOGI(TAG, "run 0: jig test started (%s)", jiga_model_name(sel.model));
+    return NULL;
+}
+
 /* Worker side: reply to the (async) request, release it and free the job. */
 static void job_finish(job_t *job, const char *http_status, const run_state_t *st)
 {
@@ -1085,26 +1174,11 @@ static void run_job(job_t *job)
 
         /* Jig test: the central's start-screen pop-up chooses the model and the test. Nothing is sent
          * to the central unless the selection allows a run. */
-        char popup[SELECTOR_MACRO_POPUP_MAX];
         jiga_selection_t sel;
-        const char *refuse = NULL;
-        if (!selector_tr_menu_popup(popup, sizeof(popup))) {
-            refuse = "central not detected (no start screen)";
-        } else {
-            for (char *c = popup; *c != '\0'; c++) {
-                if (*c == '/') {
-                    *c = ' '; /* the normalized pop-up joins the two LCD rows with '/' */
-                }
-            }
-            jiga_models_select(popup, job->produto, &sel);
-            if (sel.status == JIGA_SEL_NOTE_UNLISTED) {
-                add_msg(&st, "%s", sel.msg); /* a note, not an error */
-                ESP_LOGW(TAG, "run %.0f: %s", st.id_num, sel.msg);
-            } else if (sel.status != JIGA_SEL_OK) {
-                refuse = sel.msg[0] != '\0' ? sel.msg : "teste da jiga recusado";
-            } else if (!jiga_link_supports(sel.test)) {
-                refuse = "sem teste da jiga para este modelo";
-            }
+        const char *refuse = jig_choose(job->produto, &sel);
+        if (refuse == NULL && sel.status == JIGA_SEL_NOTE_UNLISTED) {
+            add_msg(&st, "%s", sel.msg); /* a note, not an error */
+            ESP_LOGW(TAG, "run %.0f: %s", st.id_num, sel.msg);
         }
         if (refuse == NULL) {
             /* Commit the unlisted-produto note before the link can finish and edit s_state */

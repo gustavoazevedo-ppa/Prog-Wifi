@@ -131,6 +131,17 @@ typedef enum {
     PRESET_MACRO_UNAVAILABLE, /* selector bridge not running, or the macro could not be read */
 } preset_macro_result_t;
 
+/* Menu entry [START TEST]: starts the same jig run as POST /iniciar with an empty caminho (model and
+ * test from the central's pop-up). Called from the bridge task, never blocks for long. Returns NULL
+ * when the run started (status 1 on /status, id 0), else a short text for the 16 column display:
+ * "BUSY" (a run, the selector claim or an admin action is active, or a lock timeout) or "NO TEST"
+ * (refused: no pop-up, unknown model, no test; the reason is on /status as status 3). */
+const char *preset_server_menu_test_start(void);
+
+/* Outcome of the last jig run (set before the run stops being active): *pass, and the failure text
+ * in reason (empty on a pass). False = lock timeout (5 ms), call again. */
+bool preset_server_jig_result(bool *pass, char *reason, size_t cap);
+
 /* Like preset_server_run_active() but for the bridge task: the lock is taken with a
  * PRESET_MACRO_LOCK_MS timeout. False = lock timeout (*active untouched), keep the last answer. */
 bool preset_server_run_active_try(bool *active);
