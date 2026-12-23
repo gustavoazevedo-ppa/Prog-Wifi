@@ -18,6 +18,7 @@
 #include "wifi_manager.h"
 #include "nvs_schema.h"
 #include "ota_button.h"
+#include "encoder_input.h"
 #include "preset_server.h"
 #include "log_server.h"
 #include "selector_bridge.h"
@@ -117,6 +118,8 @@ void app_main(void)
 
     // Physical recovery / OTA path
     ota_button_init();
+    // External quadrature encoder (PCNT on GPIO36 / GPIO39). A failure only logs.
+    encoder_input_init();
 
     // Local HTTP API (POST /iniciar, GET /status, /admin/*) on Wi-Fi and Ethernet
     preset_server_start();

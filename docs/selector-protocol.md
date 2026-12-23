@@ -463,8 +463,8 @@ central. Selector, jig and connect are dialects of this one link, one at a time 
   is unpowered. Share GND. Both sides at 3.3V.
 
 Other pins already in use in this firmware: GPIO4/5/18/19/23 (ENC28J60), GPIO32/33
-(LEDs), GPIO34 (OTA button), GPIO6–11 (flash). Free if needed: 13, 14, 21, 22, 27
-(outputs OK), 35/36/39 (input only). Avoid strapping pins 0, 2, 12, 15; GPIO14 glitches
+(LEDs), GPIO34 (OTA button), GPIO36/39 (encoder input, PCNT), GPIO6–11 (flash). Free if needed: 13, 14, 21, 22, 27
+(outputs OK), 35 (input only). Avoid strapping pins 0, 2, 12, 15; GPIO14 glitches
 at boot.
 
 ### XMC1100 pins (VQFN-24, per datasheet Table 9)
