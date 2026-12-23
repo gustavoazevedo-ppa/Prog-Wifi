@@ -463,9 +463,18 @@ central. Selector, jig and connect are dialects of this one link, one at a time 
   is unpowered. Share GND. Both sides at 3.3V.
 
 Other pins already in use in this firmware: GPIO4/5/18/19/23 (ENC28J60), GPIO32/33
-(LEDs), GPIO34 (OTA button), GPIO36/39 (encoder input, PCNT), GPIO6–11 (flash). Free if needed: 13, 14, 21, 22, 27
-(outputs OK), 35 (input only). Avoid strapping pins 0, 2, 12, 15; GPIO14 glitches
-at boot.
+(LEDs), GPIO34 (OTA button), GPIO36/39 (encoder input, PCNT), GPIO6–11 (flash).
+GPIO21 is wired to the ENC28J60 RST line (not driven by the firmware, `reset_gpio_num = -1`), so leave it alone.
+GPIO27 and GPIO14 are reserved for external generic IO modules (see below). Free if needed: 13, 22
+(outputs OK), 35 (input only). Avoid strapping pins 0, 2, 12, 15.
+
+Reserved IO pins (future use): GPIO27 and GPIO14 go to an external generic IO module that talks to the
+assembly line operator, a button input and, if needed, a light output. Each line has a 100k external
+pull-up and a 1k series resistor as protection. Not implemented in the firmware yet. The pin can be an
+input or an output depending on the module attached. Boot state of GPIO14: it is the JTAG TMS pin and most
+likely reads high at reset through a weak pull-up (reported on the Espressif forum and Stack Exchange,
+not confirmed against the datasheet IO MUX table). The claim often repeated elsewhere that it outputs PWM at
+boot is unverified. Check the pin with a scope on a reset before relying on its boot level.
 
 ### XMC1100 pins (VQFN-24, per datasheet Table 9)
 
